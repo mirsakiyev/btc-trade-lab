@@ -7,6 +7,15 @@ Runs one Codex task and records its output under .orchestration/runs for review.
 Path to the UTF-8 task brief. Relative paths use the caller's current directory.
 .PARAMETER Mode
 Use implement for workspace writes or inspect for read-only access.
+.PARAMETER Tier
+Select Light, Standard, Deep, or Critical for this run. Omit to use the
+configured model and reasoning effort. Only Mode controls sandbox access.
+.PARAMETER FallbackStep
+Zero-based choice within the selected tier. Defaults to the preferred setting
+(0). Higher indices select approved fallbacks explicitly. No automatic retries.
+.PARAMETER FallbackReason
+Explain why a fallback is needed. Required only for a positive FallbackStep
+and rejected otherwise.
 .PARAMETER ResumeSessionId
 Exact UUID of a previous Codex session to resume.
 .PARAMETER TimeoutMinutes
@@ -14,12 +23,17 @@ Maximum run time in minutes. Defaults to 60.
 .PARAMETER Label
 Optional short description to include in the run directory name.
 .EXAMPLE
-./scripts/Invoke-CodexTask.ps1 -PromptFile './briefs/Review changes.md' -Mode inspect -Label review
+./scripts/Invoke-CodexTask.ps1 -PromptFile './briefs/Review changes.md' -Mode inspect -Tier Critical -Label review
+.EXAMPLE
+./scripts/Invoke-CodexTask.ps1 -PromptFile './briefs/Implement changes.md' -Mode implement -Tier Standard
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$PromptFile,
     [Parameter(Mandatory)][ValidateSet('implement', 'inspect')][string]$Mode,
+    [ValidateSet('Light','Standard','Deep','Critical')][string]$Tier,
+    [int]$FallbackStep = 0,
+    [string]$FallbackReason,
     [ValidatePattern('\A[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\z')]
     [string]$ResumeSessionId,
     [ValidateRange(1, 2147483647)][int]$TimeoutMinutes = 60,
@@ -34,6 +48,54 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 $timeout = [TimeSpan]::FromMinutes($TimeoutMinutes)
 $Mode = $Mode.ToLowerInvariant()
 $sandbox = if ($Mode -eq 'implement') { 'workspace-write' } else { 'read-only' }
+
+# Index 0 is preferred. Later entries are approved fallbacks in order.
+# A null setting leaves the corresponding Codex default in effect.
+$configuredDefault = [ordered]@{ model = $null; effort = $null }
+$tiers = [ordered]@{
+    Light = @(
+        [ordered]@{ model = 'gpt-6.2-sol'; effort = 'low' }
+        [ordered]@{ model = 'gpt-6.2-sol'; effort = 'medium' }
+        $configuredDefault
+    )
+    Standard = @(
+        [ordered]@{ model = 'gpt-6.2-sol'; effort = 'medium' }
+        [ordered]@{ model = 'gpt-6.2-sol'; effort = 'high' }
+        [ordered]@{ model = 'gpt-6.2-sol'; effort = 'low' }
+        $configuredDefault
+    )
+    Deep = @(
+        [ordered]@{ model = 'gpt-6.3-astra'; effort = 'high' }
+        [ordered]@{ model = 'gpt-6.2-sol'; effort = 'high' }
+        [ordered]@{ model = 'gpt-6.3-astra'; effort = 'medium' }
+    )
+    Critical = @(
+        [ordered]@{ model = 'gpt-6.3-astra'; effort = 'xhigh' }
+        [ordered]@{ model = 'gpt-6.3-astra'; effort = 'high' }
+        [ordered]@{ model = 'gpt-6.2-sol'; effort = 'xhigh' }
+        [ordered]@{ model = 'gpt-6.2-sol'; effort = 'high' }
+    )
+}
+
+$requested = $null
+$applied = $configuredDefault
+if ($Tier) {
+    $options = $tiers[$Tier]
+    if ($FallbackStep -lt 0 -or $FallbackStep -ge $options.Count) {
+        throw "For tier $Tier, -FallbackStep must be between 0 and $($options.Count - 1)."
+    }
+    $requested = $options[0]
+    $applied = $options[$FallbackStep]
+} elseif ($PSBoundParameters.ContainsKey('FallbackStep') -or $PSBoundParameters.ContainsKey('FallbackReason')) {
+    throw '-FallbackStep and -FallbackReason require -Tier.'
+}
+if ($FallbackStep -gt 0) {
+    if ([string]::IsNullOrWhiteSpace($FallbackReason)) {
+        throw 'A non-empty -FallbackReason is required when -FallbackStep is greater than 0.'
+    }
+} elseif ($PSBoundParameters.ContainsKey('FallbackReason')) {
+    throw '-FallbackReason is only valid when -FallbackStep is greater than 0.'
+}
 
 $name = $start.ToString('yyyyMMdd-HHmmss') + "-$Mode"
 $tag = ($Label -replace '[^\p{L}\p{Nd}_-]+', '-').Trim([char[]]'-_')
@@ -57,6 +119,12 @@ $lastMessage = Join-Path $dir 'last-message.md'
 $run = [ordered]@{
     mode = $Mode
     sandbox = $sandbox
+    tier = $PSBoundParameters['Tier']
+    requested = $requested
+    fallback_step = $FallbackStep
+    fallback_reason = $PSBoundParameters['FallbackReason']
+    applied = $applied
+    effective = [ordered]@{ model = $null; effort = $null; source = $null; confirmed = $false }
     resume_session_id = $ResumeSessionId
     prompt_file = $PromptFile
     started_at = $start.ToString('o')
@@ -109,6 +177,47 @@ function Show-CodexEvents([switch]$Final) {
     }
 }
 
+# Use .NET directly so a stopped pipeline need not run any lookup or JSON cmdlets.
+function Set-EffectiveSettings {
+    $sessionId = $run.session_id
+    if (!$sessionId) { $sessionId = $run.resume_session_id }
+    if (!$sessionId) { return }
+
+    # Only a UUID may enter the file pattern. A resumed session can be years old.
+    $id = [guid]::ParseExact($sessionId, 'D')
+    $codexHome = $env:CODEX_HOME
+    if (!$codexHome) { $codexHome = [IO.Path]::Combine($HOME, '.codex') }
+    $sessions = [IO.Path]::Combine($codexHome, 'sessions')
+    $search = [IO.EnumerationOptions]::new()
+    $search.RecurseSubdirectories = $true
+    $search.AttributesToSkip = [IO.FileAttributes]::ReparsePoint
+    $lastContext = $null
+    foreach ($path in [IO.Directory]::EnumerateFiles($sessions, "rollout-*-$id.jsonl", $search)) {
+        # Filter while streaming and deserialize only the last turn context.
+        foreach ($line in [IO.File]::ReadLines($path)) {
+            if ($line -cmatch '"type"\s*:\s*"turn_context"') { $lastContext = $line }
+        }
+        break
+    }
+    if (!$lastContext) { return }
+
+    $document = [Text.Json.JsonDocument]::Parse($lastContext)
+    try {
+        if ($document.RootElement.GetProperty('type').GetString() -cne 'turn_context') { return }
+        $payload = $document.RootElement.GetProperty('payload')
+        $model = $payload.GetProperty('model').GetString()
+        $effort = $payload.GetProperty('effort').GetString()
+        if ($model -and $effort) {
+            $run.effective = [ordered]@{
+                model = $model
+                effort = $effort
+                source = 'codex-session-log'
+                confirmed = $true
+            }
+        }
+    } finally { $document.Dispose() }
+}
+
 $process = [Diagnostics.Process]::new()
 $launched = $false
 $reader = $stderr = $null
@@ -145,6 +254,8 @@ try {
     } else {
         $run.arguments += '-C', $root, '--sandbox', $sandbox, '--color', 'never'
     }
+    if ($applied.model) { $run.arguments += '--model', $applied.model }
+    if ($applied.effort) { $run.arguments += '-c', ('model_reasoning_effort="' + $applied.effort + '"') }
     $run.arguments += '-c', 'approval_policy="never"', '--json', '--output-last-message', $lastMessage
     if ($ResumeSessionId) { $run.arguments += $ResumeSessionId }
     $run.arguments += '-'
@@ -158,6 +269,9 @@ try {
     $info.StandardInputEncoding = $info.StandardOutputEncoding = $info.StandardErrorEncoding = $utf8
     foreach ($argument in $run.arguments) { [void]$info.ArgumentList.Add($argument) }
 
+    $tierLabel = if ($Tier) { $Tier } else { 'none' }
+    $selection = if ($applied.model) { "$($applied.model)/$($applied.effort)" } else { 'configured default' }
+    [Console]::Error.WriteLine("Tier=$tierLabel FallbackStep=$FallbackStep Model/Effort=$selection Mode=$Mode Sandbox=$sandbox")
     $launched = $process.Start()
     if (!$launched) { throw 'Codex did not start.' }
     $drains += $process.StandardOutput.BaseStream.CopyToAsync($stdout)
@@ -218,6 +332,9 @@ try {
             'completed' { 0 }
             default { if ($run.exit_code) { $run.exit_code } else { 1 } }
         }
+        try {
+            if ($launched -and $process.HasExited) { Set-EffectiveSettings }
+        } catch { } # Missing or unreadable session metadata must never change the run outcome.
         $json = ConvertTo-Json -InputObject $run -Depth 4
         [IO.File]::WriteAllText((Join-Path $dir 'run.json'), $json, $utf8)
         if ($reader) { $reader.Dispose() }
@@ -231,11 +348,15 @@ try {
         ExitCode = $run.exit_code
         LauncherExitCode = $run.launcher_exit_code
         SessionId = $run.session_id
+        EffectiveModel = $run.effective.model
+        EffectiveEffort = $run.effective.effort
+        EffectiveConfirmed = $run.effective.confirmed
         RunDirectory = $dir
         LastMessagePath = $lastMessage
     }
     $notice = if ($run.status -eq 'completed') { 'Run finished. Review the result.' } else { 'Run incomplete. Review the logs.' }
     [Console]::Error.WriteLine("$notice Status=$($run.status) ExitCode=$($run.exit_code) LauncherExitCode=$($run.launcher_exit_code) SessionId=$($run.session_id)")
+    [Console]::Error.WriteLine("EffectiveModel=$($result.EffectiveModel) EffectiveEffort=$($result.EffectiveEffort) EffectiveConfirmed=$($result.EffectiveConfirmed)")
     [Console]::Error.WriteLine("RunDirectory=$dir`nLastMessagePath=$lastMessage")
     if ($run.error) { [Console]::Error.WriteLine($run.error) }
     # A stopped pipeline may never reach statements following the finally block.

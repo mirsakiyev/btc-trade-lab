@@ -26,6 +26,51 @@ Claude an executor and does not restrict Claude's Git ownership.
   acceptance. Allow at most two corrective attempts per task, then report the
   unresolved issue.
 
+## Codex model routing (standing policy, authorized by the user)
+
+Claude chooses the tier before **every** Codex run (no user input needed for
+routine tasks), writes it plus a one-sentence reason into the English task
+brief, and passes `-Tier` to the helper. Classify by what can go wrong; use the
+highest applicable tier, even for a one-line change.
+
+| Tier | Codex setting | Use for |
+|---|---|---|
+| Light | gpt-6.2-sol / low | mechanical edits, formatting, simple lookups |
+| Standard | gpt-6.2-sol / medium | default: ordinary features, isolated fixes, routine tests |
+| Deep | gpt-6.3-astra / high | complex features, cross-module debugging, substantial refactors, reviews with several interacting constraints |
+| Critical | gpt-6.3-astra / xhigh | from the first attempt: trading engine design, balances, fees, P&L, order sizing, risk controls, backtest integrity, look-ahead bias, concurrent writers, crash recovery, anything that could silently corrupt results — including reviews and tests of those behaviours |
+
+Examples: formatting a ledger doc → Light; one rounding rule affecting
+balances → Critical; reviewing crash recovery → Critical even with no edits.
+
+- Access is chosen independently: `-Mode inspect` (read-only) for analysis and
+  review, `-Mode implement` (workspace-write) for authorized edits. Never widen
+  access because a task needs more reasoning.
+- Fallbacks only for a **confirmed** unsupported combination, via
+  `-FallbackStep`/`-FallbackReason` (order fixed in the helper; see
+  ORCHESTRATION.md). Report every fallback and its reason to the user. If
+  availability is merely unknown, request the preferred setting on the next real
+  task — no trial runs. Critical with no supported option → report the blocker
+  before proceeding.
+- Login errors, rate limits, permission denials, and interrupted runs are
+  blockers, not reasons to switch models. Do not relaunch until the prior
+  process has stopped and partial changes were checked.
+- Reassess the tier before each correction; escalate immediately when review
+  reveals a deeper problem, straight to Critical if correctness, financial
+  integrity, or recovery is at risk. The two-correction limit still applies; a
+  model or session change does not reset it.
+- Critical application changes: after the writer finishes, a **fresh** Codex
+  session runs a separate `-Tier Critical -Mode inspect` review given the
+  requirements and the actual diff, asked to find failure cases independently
+  (e.g. can a restart after a recorded fill apply it twice?). Claude still
+  inspects the changes, reviews the evidence, ensures relevant tests run before
+  acceptance, and rechecks affected findings after corrections.
+
+Claude session recommendations (user's choice; the helper never changes Claude's
+own effort, and global preferences are not edited): Opus 5.5 at medium for
+coordination, high for substantive review, xhigh for the initial PRD, major
+architecture decisions, and recurring critical failures, where supported.
+
 ## Session start / after context compaction
 
 1. Read `PROJECT_STATE.md`, then `AGENTS.md` and `ORCHESTRATION.md` as needed.

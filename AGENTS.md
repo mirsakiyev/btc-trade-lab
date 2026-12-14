@@ -59,6 +59,12 @@ orchestrator.**
 - Do not widen your own permissions, change sandbox or approval settings, trust
   projects, or enable MCP servers/plugins to get past a failure. If an action is
   denied or blocked, stop and report the blocker in your final message.
+- Model and reasoning effort are chosen by Claude per run (tier stated in the
+  brief) and set by the launcher. Do not change them yourself or try other
+  models; if the selected model or effort is unavailable, stop and report it.
+- In a Critical inspect review, work read-only, derive failure cases
+  independently from the requirements and the actual diff, and report concrete
+  findings with evidence rather than restating the implementer's claims.
 - Only create or run tests when the task brief asks for them.
 - Your final message must be in English and state: files changed, what was
   done, anything not done or uncertain, and any blocker. Do not claim
