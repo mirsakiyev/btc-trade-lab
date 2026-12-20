@@ -22,8 +22,16 @@ def _init_id(event: "Event", event_id: str) -> None:
     object.__setattr__(event, "event_id", _text(event_id, "event_id"))
 
 
+def _restore(event: "Event", state: list) -> None:
+    # Replace the slot dataclass setter, which bypasses the initialization
+    # guard. Copy and pickle restore into a fresh, uninitialized instance.
+    event.__init__(*state)
+
+
 @dataclass(frozen=True, slots=True)
 class Fill:
+    __setstate__ = _restore
+
     event_id: str
     side: str
     quantity: Decimal
@@ -62,6 +70,8 @@ class Fill:
 
 @dataclass(frozen=True, slots=True)
 class Funding:
+    __setstate__ = _restore
+
     event_id: str
     amount: Decimal
 
@@ -72,6 +82,8 @@ class Funding:
 
 @dataclass(frozen=True, slots=True)
 class OrderRejection:
+    __setstate__ = _restore
+
     event_id: str
     reason: str
 

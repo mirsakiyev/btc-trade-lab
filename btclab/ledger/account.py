@@ -1,11 +1,21 @@
 """One paper account with an append-only record and a single net position."""
 
-from dataclasses import dataclass, replace
+from copy import deepcopy
+from dataclasses import dataclass, fields, replace
 from decimal import Decimal, localcontext
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from .events import Event, Fill, Funding, OrderRejection
 from .money import ARITHMETIC, ZERO, Number, number, positive, posting, ratio, reduce_ratio
+
+
+class _Record(NamedTuple):
+    kind: type[Event]
+    event_id: str
+    values: tuple[str | Decimal, ...]
+
+    def event(self) -> Event:
+        return self.kind(self.event_id, *self.values)
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,47 +69,75 @@ class _Position:
         ), realized
 
 
+class _Staged(NamedTuple):
+    record: _Record
+    position: _Position
+    cash: Decimal
+    gross: Decimal
+    fees: Decimal
+    funding: Decimal
+
+
 class Account:
     """Opening cash plus accepted events, folded into balances as they arrive."""
 
     def __init__(self, opening_cash: Number):
         self._opening_cash = number(opening_cash)
         self._cash = self._opening_cash
-        self._events: dict[str, Event] = {}
+        self._events: dict[str, _Record] = {}
         self._position = _Position()
         self._gross = self._fees = self._funding = ZERO
 
+    def __copy__(self) -> "Account":
+        # Even a shallow copy needs its own history and accepted-ID index.
+        return deepcopy(self)
+
     def apply(self, event: Event) -> Literal["accepted", "duplicate"]:
-        if type(event) not in (Fill, Funding, OrderRejection):
+        staged = self._stage(event)
+        if staged is None:
+            return "duplicate"
+        self._publish(staged)
+        return "accepted"
+
+    def _stage(self, event: Event) -> _Staged | None:
+        kind = type(event)
+        if kind is not Fill and kind is not Funding and kind is not OrderRejection:
             raise TypeError("unsupported event")
+        # Re-run the constructor on the incoming fields. Only this private
+        # validated copy participates in identity, arithmetic and recording.
+        event = replace(event)
+        values = tuple(getattr(event, f.name) for f in fields(event)[1:])
+        record = _Record(kind, event.event_id, values)
         previous = self._events.get(event.event_id)
         if previous is not None:
-            if previous == event:
-                return "duplicate"
+            if previous.kind is kind and previous.values == values:
+                return None
             raise ValueError("event ID already used with different content")
 
         # Finish all validation and arithmetic before publishing any changes.
         position = self._position
         gross, fees, funding = self._gross, self._fees, self._funding
         with localcontext(ARITHMETIC):
-            if isinstance(event, Fill):
+            if kind is Fill:
                 position, realized = position.fill(event)
                 gross += realized
                 fees += posting(event.quantity * event.price * event.fee_rate)
-            elif isinstance(event, Funding):
+            elif kind is Funding:
                 funding += posting(event.amount)
             cash = self.opening_cash + gross + funding - fees
 
+        return _Staged(record, position, cash, gross, fees, funding)
+
+    def _publish(self, staged: _Staged) -> None:
         # Insertion order is the audit history. The keys also index accepted IDs.
-        self._events[event.event_id] = event
-        self._cash = cash
-        self._position = position
-        self._gross, self._fees, self._funding = gross, fees, funding
-        return "accepted"
+        self._events[staged.record.event_id] = staged.record
+        self._cash = staged.cash
+        self._position = staged.position
+        self._gross, self._fees, self._funding = staged.gross, staged.fees, staged.funding
 
     @property
     def events(self) -> tuple[Event, ...]:
-        return tuple(self._events.values())
+        return tuple(record.event() for record in self._events.values())
 
     @property
     def opening_cash(self) -> Decimal:

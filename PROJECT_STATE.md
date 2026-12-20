@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-20_
+_Last updated: 2026-12-20 (task 1.2)_
 
 ## Completed
 
@@ -13,7 +13,7 @@ _Last updated: 2026-12-20_
   repository). Claude's read-only design review was completed on 2026-12-20.
 - Task 0.1 (commit `a43c2df`): project scope recorded; task 1.1 specification
   added at `docs/ledger-a1.md`.
-- Task 1.1: in-memory ledger kernel (`btclab/ledger/`, tests in
+- Task 1.1 (commit `32ef0b3`): in-memory ledger kernel (`btclab/ledger/`, tests in
   `tests/ledger/`). Codex implemented it at Critical (gpt-6.3-astra/xhigh,
   confirmed). A fresh Critical inspect review found three Major and two Minor
   issues: mutable event content, decimal context inherited from
@@ -24,10 +24,23 @@ _Last updated: 2026-12-20_
   Scope: booking of supplied synthetic fills only. Order matching, end-to-end
   stop execution, persistence and crash recovery are not implemented, and
   milestone 1 is not complete.
+- Task 1.2: SQLite ledger journal and recovery (`btclab/ledger/journal.py`).
+  The spec, results and limitations are in `docs/ledger-a4.md`.
+  - First fixed the `__setstate__` history-mutation defect.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed).
+  - The first fresh review attempt was blocked by the provider's content
+    filter, which flagged its adversarial wording. A neutrally worded fresh
+    review then ran: one Critical, three Major and three Minor findings.
+  - All were fixed in one correction (one of the two allowed) and verified by
+    Claude.
+  - 76 tests pass, including abrupt-exit crash tests at three boundaries plus a
+    hot-journal case.
+  - Only the ledger portion of A4 passes. Protective-order recovery, the full
+    A4 test and milestone 1 remain open.
 
 ## Current task
 
-None. Waiting for owner review of 1.1.
+None. Waiting for the owner's next decision after 1.2.
 
 ## Decisions
 
@@ -36,8 +49,9 @@ None. Waiting for owner review of 1.1.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  was granted for the task 0.1 and 1.1 commits only (fast-forward to
-  `origin/main`); future pushes still need separate authorization.
+  has been granted per task only (0.1, 1.1, then 1.2) as a fast-forward to
+  `origin/main`. It expired with each task; every future push needs new
+  authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
   application changes also get a fresh Critical inspect review.
@@ -47,7 +61,7 @@ None. Waiting for owner review of 1.1.
   dependencies, vendor data, exports, machine details, and local paths stay
   outside Git. Each approved task gets a short project-authored specification
   under `docs/`.
-- Not approved by the 0.1/1.1 authorization: changes to the PRD's funding
+- Not approved by the 0.1, 1.1 or 1.2 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -59,12 +73,24 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Known residuals
 
-- The exact cost basis carried through partial exits grows about 2 digits per
-  partial exit (about 460 digits after 200 add/reduce pairs). The result is
-  correct but the growth is unbounded; revisit when persistence (1.2) defines
-  storage.
+- Cost-basis precision grows by about 2 digits per partial exit. The journal
+  rebuilds it by replay and never stores it. Replaying 401 events took about
+  0.03 s; there is no snapshotting yet.
+- Opening a journal verifies only internal consistency. A consistent rewrite
+  of the history would need a trusted integrity reference, such as a hash
+  chain, to detect.
+- A residual position below the input bound (for example 1e-19 BTC) cannot be
+  closed until quantity rules exist. It is an open issue for future quantity
+  rules.
+- Crash tests prove process-exit recovery only, not safety against power loss.
+- Provider content filter: Codex review briefs should use neutral correctness
+  wording, not adversarial vocabulary such as "attack" or "break".
 
 ## Next step
 
-Owner review of 1.1. Task 1.2 (SQLite persistence and recovery) is pending
-owner approval. Do not start it without that approval.
+Owner decision. Candidates:
+- the next milestone-1 task, such as 1.3 (replay loop and first fill model);
+- protective-order recovery;
+- quantity and lot rules for sub-minimum residuals.
+
+Nothing further is approved.
