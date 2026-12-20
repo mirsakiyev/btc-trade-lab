@@ -7,9 +7,15 @@ apply to the other.
 ## Shared project constraints (all agents)
 
 - Repository: https://github.com/mirsakiyev/btc-trade-lab (branch `main`).
-- Product vision and PRD are not yet provided. Do not invent product
-  architecture, trading strategies, trading logic, databases, deployment
-  services, or placeholder PRDs.
+- The owner supplied PRD v0.2 privately; it is not in this public repository.
+  Its design review is complete. Implement only tasks the owner has explicitly
+  approved; the approved task's specification lives in `docs/` (currently
+  `docs/ledger-a1.md`). Do not invent product architecture, trading
+  strategies, trading logic, databases, deployment services, or placeholder
+  specifications beyond an approved task.
+- The repository is public. Never commit the PRD, review prompts, Pine
+  sources or dependencies, vendor or exchange data, exports, machine details,
+  or local paths outside the repository.
 - Stay inside this repository. Do not touch other ASEKE projects, exchange
   accounts, credentials, scheduled tasks, Windows services, or production
   controls.
