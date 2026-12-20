@@ -11,14 +11,23 @@ _Last updated: 2026-12-20_
   Light|Standard|Deep|Critical` plus explicit `-FallbackStep`/`-FallbackReason`.
 - The owner supplied PRD v0.2 privately (it is kept outside this public
   repository). Claude's read-only design review was completed on 2026-12-20.
-- Task 0.1: project scope recorded; task 1.1 specification added at
-  `docs/ledger-a1.md`.
+- Task 0.1 (commit `a43c2df`): project scope recorded; task 1.1 specification
+  added at `docs/ledger-a1.md`.
+- Task 1.1: in-memory ledger kernel (`btclab/ledger/`, tests in
+  `tests/ledger/`). Codex implemented it at Critical (gpt-6.3-astra/xhigh,
+  confirmed). A fresh Critical inspect review found three Major and two Minor
+  issues: mutable event content, decimal context inherited from
+  `DefaultContext`, unbounded exponents, equity rounding, and memory growth.
+  All five were fixed in one correction (one of the two allowed) and
+  rechecked by Claude. 34 tests pass:
+  `python -B -m unittest discover -s tests -t . -v`.
+  Scope: booking of supplied synthetic fills only. Order matching, end-to-end
+  stop execution, persistence and crash recovery are not implemented, and
+  milestone 1 is not complete.
 
 ## Current task
 
-1.1 — in-memory ledger kernel for synthetic events (`docs/ledger-a1.md`),
-delegated to Codex at `-Tier Critical -Mode implement`. It is the only approved
-implementation task.
+None. Waiting for owner review of 1.1.
 
 ## Decisions
 
@@ -44,10 +53,18 @@ implementation task.
 
 ## Blockers
 
-None known. Only gpt-6.3-astra/xhigh is confirmed on this account; the other
-tier settings are catalog-listed but unconfirmed until first use.
+None known. Only gpt-6.3-astra/xhigh is confirmed on this account (now also
+via the `-Tier Critical` path, including resume and inspect); the other tier
+settings are catalog-listed but unconfirmed until first use.
+
+## Known residuals
+
+- The exact cost basis carried through partial exits grows about 2 digits per
+  partial exit (about 460 digits after 200 add/reduce pairs). The result is
+  correct but the growth is unbounded; revisit when persistence (1.2) defines
+  storage.
 
 ## Next step
 
-Complete and deliver 1.1. After that, the next step is owner review; 1.2
-(SQLite persistence and recovery) is pending owner approval.
+Owner review of 1.1. Task 1.2 (SQLite persistence and recovery) is pending
+owner approval. Do not start it without that approval.

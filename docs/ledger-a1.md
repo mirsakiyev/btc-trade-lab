@@ -32,6 +32,9 @@ Python 3.12 standard library only.
    8 USDT decimal places with `ROUND_HALF_EVEN`. Fill price and quantity are
    stored exactly as given. This precision is a simulator convention for the
    offline fixtures and is subject to later validation against the contract.
+   Supported inputs (also a simulator convention): every number must have an
+   adjusted exponent in [−18, 18] (zero exempt) and at most 34 significant
+   digits. Fee rates must not be negative; maker rebates are a later decision.
 3. **Record.** An append-only event record. Opening cash is recorded once. Cash,
    signed position, average entry cost, gross realized P&L, fees, funding, and
    marked equity are all derived from the record.
