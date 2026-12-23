@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-20 (task 1.2)_
+_Last updated: 2026-12-23 (task 1.3)_
 
 ## Completed
 
@@ -37,10 +37,24 @@ _Last updated: 2026-12-20 (task 1.2)_
     hot-journal case.
   - Only the ledger portion of A4 passes. Protective-order recovery, the full
     A4 test and milestone 1 remain open.
+- Task 1.3: offline research replay with candle recovery and funding checks
+  (`btclab/research/`, tests in `tests/research/`). The spec, acceptance tables
+  and limitations are in `docs/research-replay-1.3.md`.
+  - Accepted scope: synthetic data, one instrument, one entry and position, one
+    explicit gap and one repair batch.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). It needed
+    more than the usual two corrections; the owner authorized each further round.
+    The last fresh review found no blocking or important issue.
+  - The owner accepted it on 2026-12-23 with three trace-only limitations (see
+    "Known residuals").
+  - 227 tests pass in a clean copy of the committed files: 76 ledger and 151
+    research.
+- An earlier experimental replay (`btclab/replay/`) exists only as unpublished
+  local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Waiting for the owner's next decision after 1.2.
+None. Waiting for the owner's next decision after 1.3.
 
 ## Decisions
 
@@ -49,7 +63,7 @@ None. Waiting for the owner's next decision after 1.2.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, 1.1, then 1.2) as a fast-forward to
+  has been granted per task only (0.1, 1.1, 1.2, then 1.3) as a fast-forward to
   `origin/main`. It expired with each task; every future push needs new
   authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
@@ -61,7 +75,10 @@ None. Waiting for the owner's next decision after 1.2.
   dependencies, vendor data, exports, machine details, and local paths stay
   outside Git. Each approved task gets a short project-authored specification
   under `docs/`.
-- Not approved by the 0.1, 1.1 or 1.2 authorizations: changes to the PRD's funding
+- After a second gap, waiting payments may be released early only if no first
+  repair that could still be accepted can change their eligibility. The spec
+  states the exact rule.
+- Not approved by the 0.1, 1.1, 1.2 or 1.3 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -73,6 +90,17 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Known residuals
 
+- Research trace, record only (details in `docs/research-replay-1.3.md`):
+  - A quiet repair after an already triggered exit can omit `REPAIRED` and
+    `NO_HIT`. Fix this before any report or recovery workflow relies on them. The
+    pending exit and `UNRESOLVED` must stay intact.
+  - A flat repair in the same instant as a second gap can lack a repair record.
+    Track for multi-gap support.
+  - Equivalent minutes under different IDs in simultaneous batches can give a
+    different evidence ID in a different batch order. Track for multi-batch
+    support.
+- The research run keeps its pending orders, protection levels and gap state in
+  memory only. They do not survive a restart.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -88,9 +116,8 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner decision. Candidates:
-- the next milestone-1 task, such as 1.3 (replay loop and first fill model);
-- protective-order recovery;
-- quantity and lot rules for sub-minimum residuals.
+Owner decision. Proposed for discussion: durable recovery of orders and protection
+under A4. Quantity and lot rules for sub-minimum residuals also remain open.
 
+End-to-end restart recovery, milestone 1, production and live trading are open.
 Nothing further is approved.

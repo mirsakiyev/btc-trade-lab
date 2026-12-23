@@ -1,0 +1,491 @@
+"""One ordered stream. Only a successful call publishes its staged state."""
+
+from contextlib import contextmanager
+from copy import copy
+from dataclasses import replace
+from decimal import localcontext
+from threading import Lock
+from types import MappingProxyType
+from typing import NamedTuple
+
+from btclab.ledger import Account, Fill, Funding, OrderRejection
+from btclab.ledger.money import ARITHMETIC, ZERO, positive, posting
+
+from .records import (
+    MINUTE, Backfill, Config, ConflictError, GapEnd, GapStart, Quote, ResearchError, Settlement,
+    Signal, Trace, Trade, millis, require, text,
+)
+from .recovery import check_range, recover, validate
+
+
+class _PendingExit(NamedTuple):
+    time: int
+    reason: str
+    trade_id: str
+    order_id: str
+    event_time: int
+    eligible_at: int
+
+    def trace(self):
+        data = self._asdict()
+        del data["time"]
+        return Trace(self.time, "TRIGGER", MappingProxyType(data))
+
+
+class ResearchRun:
+    def __init__(self, run_id, config, opening_cash):
+        text(run_id)
+        require(type(config) is Config, "expected Config")
+        try:
+            cash = positive(opening_cash)
+        except (ValueError, TypeError) as exc:
+            raise ResearchError("invalid opening cash") from exc
+        self._active = Lock()
+        self._state = _State(run_id, replace(config), Account(cash))
+
+    status = property(lambda self: self._state.status)
+    clock = property(lambda self: self._state.clock)
+    account = property(lambda self: copy(self._state.account))
+    cash = property(lambda self: self._state.account.cash)
+    position = property(lambda self: self._state.account.position)
+    pending_exit = property(lambda self: self._state.pending and self._state.pending.trace())
+    protection = property(lambda self: replace(self._state.levels) if self.position else None)
+
+    @property
+    def trace(self):
+        # A mapping proxy can leak its backing dict through reflected operators.
+        # Copy each mapping. Its values are scalars or tuples of scalars.
+        return tuple(Trace(t.time, t.kind, MappingProxyType(dict(t.data))) for t in self._state.trace)
+
+    @contextmanager
+    def _call(self):
+        require(self._active.acquire(blocking=False), "nested call on this run")
+        try:
+            with localcontext(ARITHMETIC):
+                yield
+        finally:
+            self._active.release()
+
+    def process(self, record):
+        with self._call():
+            kinds = (Signal, Quote, Trade, Settlement, GapStart, GapEnd, Backfill)
+            require(any(type(record) is kind for kind in kinds), "unsupported record")
+            record = replace(record)
+            state = self._state.stage()
+            if not state.receive(record):
+                # Reserve only the report ID, never the extra bars of a late repeat.
+                self._state.seen.setdefault(record.source_id, state.seen[record.source_id])
+                return "duplicate"
+            self._state = state
+            return "accepted"
+
+    def advance(self, at):
+        self._advance(at, False)
+
+    def conclude(self, at):
+        self._advance(at, True)
+
+    def _advance(self, at, conclude):
+        with self._call():
+            millis(at)
+            s = self._state.stage()
+            s.move(at, True)
+            if conclude and s.account.position:
+                if s.start is not None and not s.coverage:
+                    s.unresolved("UNREPAIRED", (s.start, at if s.end is None else s.end))
+                if s.second_start is not None:
+                    s.unresolved("UNREPAIRED", (s.second_start, at))
+                s.waiting_for_repair = False
+                s.release()
+                s.post_due()  # Release can queue a payment effective exactly at conclusion.
+            self._state = s
+
+
+class _State:
+    def __init__(self, run_id, config, account):
+        self.run_id, self.cfg, self.account = run_id, config, account
+        self.status, self.clock, self.sealed = "HEALTHY", None, False
+        self.seen, self.bars, self.quotes = {}, {}, {}
+        self.end_quotes = []
+        self.trace, self.settlements, self.deferred, self.kept, self.tied = [], [], [], [], []
+        self.start = self.end = self.uncertain = None
+        self.possible_exit = self.vetoed_window = None
+        self.exposed_in_gap = self.waiting_for_repair = False
+        self.coverage = self.pending_repair = self.pending_at_gap = None
+        self.second_start = self.pending_gap = None
+        self.signal = self.levels = self.pending = None
+        self.create = self.attempt = self.entry = self.exit_window = None
+
+    def stage(self):
+        # Container contents are private frozen records. Account copies its own history.
+        staged = copy(self)
+        for name, value in vars(self).items():
+            if isinstance(value, (dict, list, Account)):
+                setattr(staged, name, copy(value))
+        return staged
+
+    def log(self, kind, **data):
+        self.trace.append(Trace(self.clock, kind, data))
+
+    def doubt(self, at):
+        """Earliest possible exit for funding, independent of the trace cutoff."""
+        if self.possible_exit is None or at < self.possible_exit:
+            self.possible_exit = at
+
+    def blocked_exit(self, interval, **evidence):
+        self.doubt(interval[0])
+        self.log("EXIT_BLOCKED", interval=interval, order_id=self.run_id + ":exit", **evidence)
+
+    def unresolved(self, reason, interval=None, *, cutoff=None, **data):
+        if interval is None:
+            interval = (self.clock, self.clock + 1)
+        if cutoff is None:
+            cutoff = interval[0]
+        exposed = self.exposed_in_gap if reason == "TRADE_OUTSIDE_BAR" else self.account.position
+        # OVERLAP is earlier evidence even when a contradiction moves its cutoff.
+        latched = self.pending and cutoff >= self.pending.time
+        if exposed and reason != "FUNDING" and (not latched or reason in ("SIZE", "OVERLAP")):
+            self.doubt(cutoff)
+        self.uncertain = cutoff if self.uncertain is None else min(self.uncertain, cutoff)
+        self.status = "UNRESOLVED"
+        self.log("UNRESOLVED", reason=reason, interval=interval, uncertain_from=self.uncertain, **data)
+
+    def remember(self, record):
+        key = record.source_id
+        content = (record.contract, frozenset(record.bars)) if type(record) is Backfill else record
+        if key in self.seen:
+            if self.seen[key] != content:
+                raise ConflictError("source ID has different content")
+            return False
+        require(record.contract == self.cfg.contract, "wrong contract")
+        repeated = (type(record) is GapStart or type(record) is GapEnd) and any(
+            type(g) is type(record) and g.at == record.at for g in self.seen.values())
+        self.seen[key] = content
+        return not repeated
+
+    def remember_bar(self, bar):
+        self.remember(bar)
+        require(bar.basis == "last", "wrong bar basis")
+        if not bar.final:
+            return
+        known = self.bars.setdefault(bar.start, bar)
+        if replace(bar, source_id=known.source_id) != known:
+            raise ConflictError("competing minute bars")
+
+    def receive(self, r):
+        if not self.remember(r):
+            return False
+        if type(r) is Backfill:
+            bars = validate(self, r)
+            if not bars:
+                return False
+            self.move(r.discovered_at)
+            require(self.second_start in (None, self.clock) or self.status == "UNRESOLVED",
+                    "second gap is unsupported")
+            self.coverage = (bars[0].start, bars[-1].end)
+            self.pending_repair = (r, bars)
+            return True
+        self.move(r.at if type(r) is GapStart or type(r) is GapEnd else r.available_at)
+        if type(r) is Signal:
+            self.remember_bar(r.bar)
+            self.decide(r)
+        elif type(r) is Quote:
+            if self.start is None or (self.end is not None and r.event_time >= self.end):
+                self.update_quote(r)
+            elif self.end is None and r.event_time == self.clock:
+                self.end_quotes.append(r)
+        elif type(r) is Trade:
+            require(r.basis == "last", "wrong trade basis")
+            if self.start is not None and (not self.coverage or self.pending_repair):
+                self.kept.append(r)
+                if r.event_time == self.entry:
+                    self.trade(r)
+            elif self.coverage and self.start <= r.event_time < self.end:
+                check_range(self, r)
+            elif self.entry is None and r.event_time == self.clock:
+                self.tied.append(r)
+            else:
+                self.trade(r)
+        elif type(r) is Settlement:
+            self.settlements.append(r)
+        elif type(r) is GapStart:
+            self.gap(r)
+        else:
+            require(self.start is not None and self.end is None and self.start < r.at, "unexpected gap end")
+            self.end = r.at
+            for q in self.end_quotes:
+                self.update_quote(q)
+            self.log("GAP_END", source_id=r.source_id, interval=(self.start, self.end))
+        return True
+
+    def update_quote(self, q):
+        old = self.quotes.get(q.side)
+        if old is None or old.event_time <= q.event_time:
+            self.quotes[q.side] = q
+
+    def move(self, at, seal=False):
+        if self.clock is not None:
+            require(at > self.clock or at == self.clock and (seal or not self.sealed), "past time")
+            if at > self.clock and not self.sealed:
+                self.finish()
+            # Eligibility also matters for a frozen position with a usable quote.
+            while self.status == "HEALTHY" or (self.pending and self.possible_exit is None):
+                due = self.create if self.create is not None else self.attempt
+                if self.pending:
+                    due = self.pending.eligible_at
+                if due is None or not self.clock < due < at:
+                    break
+                self.clock = due
+                self.finish()
+        self.clock, self.sealed = at, seal
+        if seal:
+            self.finish()
+
+    def finish(self):
+        self.end_quotes.clear()  # Only a GapEnd in this instant can accept them.
+        # Entry ties are known before the repair. Only gap payments wait for it.
+        if self.waiting_for_repair or self.pending_repair:
+            due, self.settlements = self.settlements, []
+            for f in due:
+                if f.effective_at == self.entry:
+                    self.settle(f)
+                elif self.waiting_for_repair and f.effective_at >= self.start:
+                    self.deferred.append(f)
+                    self.log("DEFERRED", reason="GAP", interval=(self.start, self.end),
+                             source_id=f.source_id, effective_at=f.effective_at, amount=f.amount)
+                else:
+                    self.settlements.append(f)
+        if self.pending_repair or self.pending_gap:
+            cutoff = recover(self, *self.pending_repair) if self.pending_repair else None
+            if self.pending_gap:
+                self.second_gap(self.pending_gap, cutoff)
+                self.pending_gap = None
+            if self.pending_repair or self.can_release_without_repair():
+                self.waiting_for_repair = False
+                self.release()
+            self.pending_repair = None
+        if self.status == "HEALTHY":
+            if self.create == self.clock:
+                self.create = None
+                self.log("CREATED", signal_id=self.signal, order_id=self.run_id + ":entry",
+                         eligible_at=self.eligible, expires_at=self.expiry)
+            if self.attempt == self.clock:
+                self.attempt = None
+                if self.eligible > self.expiry:
+                    self.create = None
+                    self.miss("EXPIRED")
+                else:
+                    self.execute(True)
+        if self.pending and self.possible_exit is None and self.clock >= self.pending.eligible_at:
+            self.execute(False)
+        for t in self.tied:
+            self.trade(t)
+        self.tied.clear()
+        if self.settlements:
+            self.post_due()
+
+    def decide(self, r):
+        b, c = r.bar, self.cfg
+        info = dict(signal_id=r.source_id, bar_id=b.source_id, interval=(b.start, b.end))
+        overlap = self.start is not None and self.start < b.end and (self.end is None or b.start < self.end)
+        if self.status != "HEALTHY" or overlap:
+            self.log("MISSED", reason="GAP" if overlap else self.status, **info)
+        elif self.clock > b.end + c.signal_deadline_ms:
+            self.log("MISSED", reason="LATE", **info)
+        elif self.signal is not None or not b.final:
+            self.log("IGNORED", reason="ATTEMPTED" if self.signal else "FORMING", **info)
+        elif b.close == b.open:
+            self.log("NO_TRADE", reason="FLAT_BAR", **info)
+        else:
+            self.signal, self.long = r.source_id, b.close > b.open
+            self.levels = c.long if self.long else c.short
+            self.log("DECISION", side="long" if self.long else "short",
+                     stop=self.levels and self.levels.stop, target=self.levels and self.levels.target, **info)
+            reason = self.reject(b.close)
+            if reason:
+                event = OrderRejection(self.run_id + ":entry", reason)
+                self.account.apply(event)
+                self.log("REJECTED", event_id=event.event_id, reason=reason, **info)
+                return
+            self.decision = self.clock
+            self.expiry = self.clock + c.entry_lifetime_ms
+            creation = self.clock + c.processing_ms
+            self.create = creation if creation <= self.expiry else None
+            self.eligible = creation + c.order_delay_ms
+            self.attempt = min(self.expiry, self.eligible)
+
+    def reject(self, price):
+        c, levels = self.cfg, self.levels
+        if levels is None:
+            return "NO_LEVELS"
+        if c.entry_order != "market" or levels.target_order != "market" or c.trigger_basis != "last":
+            return "UNSUPPORTED"
+        if c.quantity < c.minimum_quantity or c.quantity % c.quantity_step:
+            return "QUANTITY"
+        if any(p % c.tick for p in (levels.stop, levels.target) if p is not None):
+            return "TICK"
+        if self.touch(price):
+            return "LEVELS"
+
+    def touch(self, price):
+        stop, target = self.levels.stop, self.levels.target
+        if (price <= stop if self.long else price >= stop):
+            return "STOP"
+        if target is not None and (price >= target if self.long else price <= target):
+            return "TARGET"
+
+    def miss(self, reason, q=None):
+        self.log("MISSED", signal_id=self.signal, order_id=self.run_id + ":entry",
+                 reason=reason, quote_id=q.source_id if q else None, interval=(self.decision, self.expiry))
+
+    def execute(self, opening):
+        c = self.cfg
+        q = self.quotes.get("ask" if self.long == opening else "bid")
+        if not opening and self.start is not None:
+            # GapStart clears quotes. Even a withdrawal after GapEnd supersedes
+            # any quote that could have arrived in the last missing millisecond.
+            missing = self.end is None or self.second_start is not None
+            if missing or (self.clock == self.pending.eligible_at and self.pending_at_gap
+                           and q is None and self.clock - (self.end - 1) <= c.quote_age_ms):
+                self.doubt(self.clock)
+                return
+        if q is None or q.price is None or self.clock - q.event_time > c.quote_age_ms:
+            if opening:
+                self.miss("NO_QUOTE" if q is None else "WITHDRAWN" if q.price is None else "STALE", q)
+            return
+        if not opening and self.status == "UNRESOLVED":
+            self.blocked_exit((self.clock, self.clock + 1), reason=self.pending.reason,
+                              trade_id=self.pending.trade_id, quote_id=q.source_id)
+            return
+        if q.size < c.quantity:
+            if opening:
+                self.miss("SIZE", q)
+            else:
+                self.unresolved("SIZE", quote_id=q.source_id)
+            return
+        if opening:
+            cost = q.price * c.quantity
+            if self.touch(q.price):
+                return self.miss("LEVELS", q)
+            if cost + posting(cost * c.taker_fee_rate) > self.account.cash:
+                return self.miss("CASH", q)
+        trigger = {} if opening else dict(trade_id=self.pending.trade_id,
+                                          reason=self.pending.reason, triggered_at=self.pending.time)
+        self.fill(opening, q.price, q.price, ZERO, basis=q.side, quote_id=q.source_id, **trigger)
+
+    def fill(self, opening, price, reference, adjustment, **source):
+        c, a = self.cfg, self.account
+        event_id = self.run_id + (":entry" if opening else ":exit")
+        side = "buy" if self.long == opening else "sell"
+        before = a.fees
+        a.apply(Fill(event_id, side, c.quantity, price, c.taker_fee_rate, "taker",
+                     "open" if opening else "reduce"))
+        if opening:
+            self.entry = self.clock
+        else:
+            self.exit_window = source.get("interval", (self.clock, self.clock + 1))
+        estimate = "bar_id" in source
+        self.log("FILL", signal_id=self.signal, order_id=event_id, event_id=event_id,
+                 evidence="RECONSTRUCTED_ESTIMATE" if estimate else "QUOTE_BASED",
+                 model="candle" if estimate else "quote", side=side, quantity=c.quantity,
+                 reference=reference, adjustment=adjustment, price=price,
+                 rounding=price - (reference + adjustment), fee_rate=c.taker_fee_rate,
+                 fee=a.fees - before, cash=a.cash, posted_at=self.clock, **source)
+        self.pending = None
+
+    def trade(self, t):
+        if self.entry is None or t.event_time < self.entry:
+            return
+        reason = self.touch(t.price)
+        if not reason:
+            return
+        if t.event_time == self.entry:
+            self.unresolved("ENTRY_TIE", (self.entry, self.entry + 1), trade_id=t.source_id)
+        elif self.account.position and self.possible_exit is None:
+            self.latch(t, reason)
+
+    def latch(self, t, reason):
+        if not self.pending:
+            self.pending = _PendingExit(self.clock, reason, t.source_id, self.run_id + ":exit",
+                                        t.event_time, self.clock + self.cfg.order_delay_ms)
+            self.trace.append(self.pending.trace())
+
+    def gap(self, r):
+        self.quotes.clear()
+        if self.attempt is not None:
+            self.miss("GAP")
+            self.create = self.attempt = None
+        if self.start is None:
+            self.start = r.at
+            self.pending_at_gap = self.pending
+            self.exposed_in_gap = self.waiting_for_repair = bool(self.account.position)
+            self.log("GAP_START", source_id=r.source_id)
+            if self.status != "UNRESOLVED":
+                self.status = "RECOVERING"
+            if self.pending:
+                self.unresolved("PENDING_EXIT", source_id=r.source_id)
+            return
+        if self.second_start is None:
+            self.second_start = r.at
+        if not self.account.position and self.status != "UNRESOLVED":
+            self.status = "RECOVERING"
+            self.log("BLOCKED", reason="SECOND_GAP", source_id=r.source_id)
+        elif self.coverage and not self.pending_repair:
+            self.second_gap(r)
+        else:
+            # This instant can still establish how much of the first gap was quiet.
+            self.pending_gap = r
+
+    def second_gap(self, r, cutoff=None):
+        interval = None if self.coverage else (self.start, self.end)
+        self.unresolved("SECOND_GAP", interval, cutoff=cutoff, source_id=r.source_id)
+        if self.pending:
+            self.unresolved("PENDING_EXIT", source_id=r.source_id)
+
+    def can_release_without_repair(self):
+        if not self.pending_at_gap:
+            return False
+        # Only a whole minute before the gap and starting before the trigger can add doubt.
+        first = (self.entry + MINUTE - 1) // MINUTE * MINUTE
+        return first >= self.pending_at_gap.time or first + MINUTE > self.start
+
+    def settle(self, f, candidate=None):
+        t = f.effective_at
+        info = dict(source_id=f.source_id, effective_at=t, amount=f.amount)
+        window = self.exit_window or self.vetoed_window or candidate
+        if self.entry is None or t < self.entry:
+            self.log("EXCLUDED", reason="NOT_HELD", exposure="FLAT", **info)
+        elif self.exit_window and t >= self.exit_window[1]:
+            self.log("EXCLUDED", reason="AFTER_EXIT", exposure="FLAT", **info)
+        elif t == self.entry or (window and window[0] <= t < window[1]):
+            interval = (t, t + 1) if t == self.entry else window
+            self.log("EXCLUDED", reason="FILL_TIME", exposure="UNCERTAIN", interval=interval, **info)
+            if f.amount:
+                self.unresolved("FUNDING", interval, source_id=f.source_id)
+                if candidate:
+                    self.vetoed_window = candidate
+                    self.doubt(candidate[0])
+        elif self.possible_exit is not None and t >= self.possible_exit:
+            end = self.exit_window[0] if self.exit_window else None
+            self.log("EXCLUDED", reason="UNRESOLVED", exposure="UNCERTAIN",
+                     interval=(self.possible_exit, end), **info)
+        else:
+            event = Funding(self.run_id + ":funding:" + f.source_id, f.amount)
+            self.account.apply(event)
+            self.log("FUNDING", event_id=event.event_id, cash=self.account.cash, **info)
+
+    def post_due(self):
+        # Preserve the trace order for simultaneous fill-time disputes.
+        for f in sorted(self.settlements, key=lambda f: f.effective_at != self.entry):
+            self.settle(f)
+        self.settlements.clear()
+
+    def release(self, candidate=None):
+        # Payments at or beyond a possible close need its actual ledger outcome.
+        boundary = candidate[1] if candidate else self.clock
+        for f in sorted(self.deferred, key=lambda x: (x.effective_at, x.source_id)):
+            if self.possible_exit is None and f.effective_at >= boundary:
+                self.settlements.append(f)
+            else:
+                self.settle(f, candidate)
+        self.deferred.clear()
