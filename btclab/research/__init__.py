@@ -5,8 +5,10 @@ from .records import (
     ResearchError, Settlement, Signal, Trade,
 )
 from .run import ResearchRun
+from .journal import ContinuityError, Operation, RunJournal
 
 __all__ = [
-    "Backfill", "Config", "ConflictError", "GapEnd", "GapStart", "Levels", "MinuteBar",
-    "Quote", "ResearchError", "ResearchRun", "Settlement", "Signal", "Trade",
+    "Backfill", "Config", "ConflictError", "ContinuityError", "GapEnd", "GapStart", "Levels",
+    "MinuteBar", "Operation", "Quote", "ResearchError", "ResearchRun", "RunJournal",
+    "Settlement", "Signal", "Trade",
 ]

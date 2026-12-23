@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-23 (task 1.3)_
+_Last updated: 2026-12-23 (task 1.4)_
 
 ## Completed
 
@@ -49,12 +49,29 @@ _Last updated: 2026-12-23 (task 1.3)_
     "Known residuals").
   - 227 tests pass in a clean copy of the committed files: 76 ledger and 151
     research.
+- Task 1.4: offline restart recovery of a research run (`btclab/research/journal.py`,
+  a staging seam in `run.py`, tests in `tests/research/test_run_*.py`). The spec,
+  results and limits are in `docs/run-recovery-1.4.md`.
+  - Method: one SQLite file per run stores the numbered `process`, `advance` and
+    `conclude` calls with their ledger events and a checkpoint in one transaction.
+    Opening replays them and needs exactly the same engine version. Orders and
+    protection are never restored from a stored copy.
+  - After opening, reading works at once; new calls wait for `resume(seq)`.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). Both allowed
+    correction runs are used: the first stopped on a sandbox denial after writing
+    tests, the second completed the correction.
+  - The first fresh review was stopped by the provider's content filter. The second,
+    neutrally worded, found four points beyond three that Claude had reported. All are
+    corrected except type-only digest differences, a documented limit. Claude
+    rechecked the final code; there was no second independent review of it.
+  - 253 tests pass in a clean copy: 76 ledger and 177 research. Full discovery keeps
+    the same 602 experimental failure entries.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Waiting for the owner's next decision after 1.3.
+None. Task 1.4 waits for the owner's acceptance.
 
 ## Decisions
 
@@ -63,7 +80,7 @@ None. Waiting for the owner's next decision after 1.3.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, 1.1, 1.2, then 1.3) as a fast-forward to
+  has been granted per task only (0.1, 1.1, 1.2, then 1.3; not 1.4) as a fast-forward to
   `origin/main`. It expired with each task; every future push needs new
   authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
@@ -78,7 +95,11 @@ None. Waiting for the owner's next decision after 1.3.
 - After a second gap, waiting payments may be released early only if no first
   repair that could still be accepted can change their eligibility. The spec
   states the exact rule.
-- Not approved by the 0.1, 1.1, 1.2 or 1.3 authorizations: changes to the PRD's funding
+- Restart recovery (1.4) covers the current synthetic run with one position, one gap
+  and one repair. The caller establishes continuity; there is no automatic gap or
+  outage detection. All 1.3 freeze and funding rules hold across a restart. Recovery
+  never relies on `REPAIRED` or `NO_HIT`.
+- Not approved by the 0.1, 1.1, 1.2, 1.3 or 1.4 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -99,8 +120,13 @@ settings are catalog-listed but unconfirmed until first use.
   - Equivalent minutes under different IDs in simultaneous batches can give a
     different evidence ID in a different batch order. Track for multi-batch
     support.
-- The research run keeps its pending orders, protection levels and gap state in
-  memory only. They do not survive a restart.
+- A plain `ResearchRun` keeps its state in memory. Only a run opened through
+  `RunJournal` survives a restart.
+- Any source change in `btclab/ledger` or `btclab/research` makes earlier run files
+  unreadable (exact engine version, no migrations). The cost per call grows with the
+  length of a run.
+- `resume(seq)` is the caller's statement. A wrong statement after lost data is not
+  detected.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -116,8 +142,9 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner decision. Proposed for discussion: durable recovery of orders and protection
-under A4. Quantity and lot rules for sub-minimum residuals also remain open.
+Owner: accept task 1.4 or give corrections, and decide on a push. Then choose the next
+task. Open candidates: quantity and lot rules for sub-minimum residuals, and the
+accepted trace limitations of 1.3.
 
-End-to-end restart recovery, milestone 1, production and live trading are open.
-Nothing further is approved.
+Exchange reconciliation, outage detection, milestone 1, production and live trading
+are open. Nothing further is approved.

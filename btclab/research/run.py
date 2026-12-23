@@ -68,37 +68,47 @@ class ResearchRun:
 
     def process(self, record):
         with self._call():
-            kinds = (Signal, Quote, Trade, Settlement, GapStart, GapEnd, Backfill)
-            require(any(type(record) is kind for kind in kinds), "unsupported record")
-            record = replace(record)
+            self._state, result = self._stage("process", record)
+            return result
+
+    def advance(self, at):
+        with self._call():
+            self._state, _ = self._stage("advance", at)
+
+    def conclude(self, at):
+        with self._call():
+            self._state, _ = self._stage("conclude", at)
+
+    def _stage(self, call, value):
+        """Under _call, build the whole next state without publishing it."""
+        if call == "process":
+            record = _record(value)
             state = self._state.stage()
             if not state.receive(record):
                 # Reserve only the report ID, never the extra bars of a late repeat.
-                self._state.seen.setdefault(record.source_id, state.seen[record.source_id])
-                return "duplicate"
-            self._state = state
-            return "accepted"
+                reserved = self._state.stage()
+                reserved.seen.setdefault(record.source_id, state.seen[record.source_id])
+                return reserved, "duplicate"
+            return state, "accepted"
 
-    def advance(self, at):
-        self._advance(at, False)
+        millis(value)
+        s = self._state.stage()
+        s.move(value, True)
+        if call == "conclude" and s.account.position:
+            if s.start is not None and not s.coverage:
+                s.unresolved("UNREPAIRED", (s.start, value if s.end is None else s.end))
+            if s.second_start is not None:
+                s.unresolved("UNREPAIRED", (s.second_start, value))
+            s.waiting_for_repair = False
+            s.release()
+            s.post_due()  # Release can queue a payment effective exactly at conclusion.
+        return s, "accepted"
 
-    def conclude(self, at):
-        self._advance(at, True)
 
-    def _advance(self, at, conclude):
-        with self._call():
-            millis(at)
-            s = self._state.stage()
-            s.move(at, True)
-            if conclude and s.account.position:
-                if s.start is not None and not s.coverage:
-                    s.unresolved("UNREPAIRED", (s.start, at if s.end is None else s.end))
-                if s.second_start is not None:
-                    s.unresolved("UNREPAIRED", (s.second_start, at))
-                s.waiting_for_repair = False
-                s.release()
-                s.post_due()  # Release can queue a payment effective exactly at conclusion.
-            self._state = s
+def _record(record):
+    kinds = (Signal, Quote, Trade, Settlement, GapStart, GapEnd, Backfill)
+    require(any(type(record) is kind for kind in kinds), "unsupported record")
+    return replace(record)
 
 
 class _State:
