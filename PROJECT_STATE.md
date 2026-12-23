@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-23 (task 1.4)_
+_Last updated: 2026-12-23 (task 1.5)_
 
 ## Completed
 
@@ -69,15 +69,29 @@ _Last updated: 2026-12-23 (task 1.4)_
     open when cleanup is interrupted. It observed no wrong cash, exposure or protection
     and no repeated effect. Claude reproduced both on real files.
   - The owner chose a documentation-only resolution. The code is unchanged since `7acd328`.
+  - The owner accepted the task on 2026-12-23 for offline process-exit recovery within the
+    synthetic scope, including the interrupt, interrupted-creation and digest limitations.
+    Both FAIL verdicts stand as recorded.
+  - Published on `main` as `7acd328` (implementation) and `478d787` (documentation).
   - 253 tests pass in a clean copy: 76 ledger and 177 research. Full discovery keeps
     the same 602 experimental failure entries.
+- Task 1.5: offline position sizing for one entry (`btclab/sizing.py`, tests in
+  `tests/test_sizing.py`). The spec, results and limits are in
+  `docs/position-sizing-1.5.md`.
+  - One standalone calculation: the largest whole-step size within risk budget, leverage
+    and funds; a strategy stop is kept, a missing one is derived. It is not connected to
+    the ledger, the research engine or the journals, and existing run files stay readable.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical
+    inspect review ended with PASS and no findings. No correction run was used.
+  - 276 tests pass in a clean copy: 76 ledger, 177 research and 23 sizing. Full discovery
+    keeps the same 602 experimental failure entries.
+  - Only the sizing portion of A8 and A11 is covered.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.4, including the documented interrupt limitations, waits for the owner's
-acceptance.
+None. Task 1.5 is committed locally and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -86,8 +100,9 @@ acceptance.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, 1.1, 1.2, then 1.3; not 1.4) as a fast-forward to
-  `origin/main`. It expired with each task; every future push needs new
+  has been granted per task only (0.1, 1.1, 1.2, 1.3, then 1.4; not 1.5) as a fast-forward
+  to `origin/main`. The 1.4 authorization was used on 2026-12-23 for `7acd328` and
+  `478d787` and has expired, like the earlier ones; every future push needs new
   authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -109,7 +124,10 @@ acceptance.
   interrupt such as Ctrl+C during a journal operation or its cleanup, terminate the
   process and reopen the run in a fresh one before continuing. The guarantees for atomic
   storage, ordinary errors, retries, money, protection and restart are unchanged.
-- Not approved by the 0.1, 1.1, 1.2, 1.3 or 1.4 authorizations: changes to the PRD's funding
+- Position sizing (1.5): slippage and funding allowances are USDT per BTC, like the 1.3 gap
+  allowance. Fee rates must always be given. If costs leave no room for a derived stop, the
+  entry is refused, not made smaller.
+- Not approved by the 0.1 or 1.1 to 1.5 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -145,6 +163,8 @@ settings are catalog-listed but unconfirmed until first use.
   - The checkpoint digest does not see type-only differences or dictionary order. Valid
     calls with the same engine cannot produce them, and the order of the ledger history
     is compared separately.
+- Position sizing, details in `docs/position-sizing-1.5.md` under Limits: liquidation is not
+  considered, and a derived stop has no minimum or maximum distance from the entry.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -160,9 +180,9 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.4 or give corrections, and decide on a push. Then choose the next
-task. Open candidates: quantity and lot rules for sub-minimum residuals, and the
-accepted trace limitations of 1.3.
+Owner: accept task 1.5 or give corrections, and decide on a push. Then choose the next
+task. Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum
+residuals, and the accepted trace limitations of 1.3.
 
 Exchange reconciliation, outage detection, milestone 1, production and live trading
 are open. Nothing further is approved.

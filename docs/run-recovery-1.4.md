@@ -1,9 +1,10 @@
 # Task 1.4 — Offline restart recovery of a research run
 
-Status: implemented and verified for the offline scope below; waiting for the owner's
-acceptance. The independent review of the code ended with FAIL because of two interrupt
-limitations (see Results). By the owner's decision they are documented here instead of
-corrected in code.
+Status: accepted by the owner on 2026-12-23 for offline process-exit recovery within the
+synthetic scope below, including the documented limitations. Published on `main` as `7acd328`
+(implementation) and `478d787` (documentation). The independent review of the code ended with
+FAIL because of two interrupt limitations (see Results). By the owner's decision they are
+documented here instead of corrected in code.
 
 Project-authored specification; all values are synthetic. It extends
 `docs/research-replay-1.3.md` (the "1.3 rules") and follows the storage approach of
@@ -250,6 +251,9 @@ Run on the owner's Windows workstation, Python 3.12.10.
     had covered `journal.py` only, not the call guard in `run.py`.
 - **Decision of the owner**: no further code correction. The rule for interrupts is the one
   under "Interrupts"; the code is unchanged since `7acd328`.
+- **Acceptance**: the owner then accepted the task within the offline synthetic scope,
+  including the interrupt, interrupted-creation and digest limitations. Both review verdicts
+  stay FAIL; acceptance does not change them.
 
 ## Limits
 
