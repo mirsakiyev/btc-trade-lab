@@ -14,6 +14,7 @@ BASE = dict(side="long", preset="day", equity=10000, entry=100000, tick="0.01",
             quantity_step="0.0001", minimum_quantity="0.0001",
             entry_fee_rate=0, exit_fee_rate=0)
 FEES = dict(entry_fee_rate="0.0005", exit_fee_rate="0.0005")
+LOW_RISK = dict(risk_percent=".4", quantity_step=".01", minimum_quantity=".01", **FEES)
 SIDES = (("long", 98000), ("short", 102000))
 
 
@@ -57,16 +58,15 @@ class SizingTests(unittest.TestCase):
 
         capacity = allocation * leverage / entry
         request = value("quantity", (capacity // step) * step)
-        maximum = min(request, capacity, available / (entry / leverage + entry_fee))
-        if not derived:
-            maximum = min(maximum, budget / loss(1, value("stop")))
+        risk_price = entry + direction * tick if derived else value("stop")
+        maximum = min(request, capacity, available / (entry / leverage + entry_fee),
+                      budget / loss(1, risk_price))
         q = (maximum // step) * step
         if q < value("minimum_quantity"):
             return self.refused("minimum_quantity", **changes)
         if q * entry < value("minimum_notional"):
             return self.refused("minimum_notional", **changes)
-        if derived and (loss(q, entry + direction * tick) > budget
-                        or (direction == -1 and loss(q, 0) <= budget)):
+        if derived and direction == -1 and loss(q, 0) <= budget:
             return self.refused("no_valid_stop", **changes)
 
         result = size_entry(**args)
@@ -81,7 +81,7 @@ class SizingTests(unittest.TestCase):
             "step": more > request,
             "leverage": more * entry > allocation * leverage,
             "funds": more * entry / leverage + more * entry_fee > available,
-            "risk": not derived and loss(more, value("stop")) > budget,
+            "risk": loss(more, risk_price) > budget,
         }
         broken = tuple(name for name, over in exceeded.items() if over)
         self.assertTrue(broken)
@@ -165,6 +165,56 @@ class SizingTests(unittest.TestCase):
                              expected(".5", ".4987", stop, "derived", 49870, "4.987",
                                       9974, 26, 250, before, after, ("funds",)))
 
+    def test_risk_limits_size_before_deriving_stop(self):
+        # Collateral plus the entry fee costs 20,050 per BTC, so funds permit 0.49.
+        self.assertLessEqual(Fraction(".49") * 20050, 10000)
+        self.assertGreater(Fraction(".50") * 20050, 10000)
+        for side, stop, after, one_tick, next_tick in (
+            ("long", "99997.44", "39.9979008", "99999.99", "99997.43"),
+            ("short", "100002.56", "39.9988992", "100000.01", "100002.57"),
+        ):
+            with self.subTest(side=side):
+                result = self.checked(side=side, **LOW_RISK)
+                self.assertEqual(result, expected(".5", ".39", stop, "derived", 39000, "3.9",
+                                                  7800, 2200, 40, ".9984", after, ("risk",)))
+                for q, price in ((Fraction(".40"), Fraction(one_tick)),
+                                 (Fraction(".39"), Fraction(next_tick))):
+                    loss = q * (abs(100000 - price) + 50 + Fraction(".0005") * price)
+                    self.assertGreater(loss, 40)
+
+    def test_minimums_after_derived_stop_risk_reduction(self):
+        for side, _ in SIDES:
+            with self.subTest(side=side, minimum="quantity"):
+                self.refused("minimum_quantity", "risk", side=side,
+                             **(LOW_RISK | dict(minimum_quantity=".40")))
+            with self.subTest(side=side, minimum="notional"):
+                self.refused("minimum_notional", "risk", side=side,
+                             minimum_notional="39000.01", **LOW_RISK)
+
+    def test_smaller_request_already_fits_derived_stop(self):
+        for side, stop, before in (("long", "99899.95", "20.01"), ("short", "100099.95", "19.99")):
+            self.assertEqual(self.checked(side=side, quantity=".20", **LOW_RISK),
+                             expected(".20", ".20", stop, "derived", 20000, 2,
+                                      4000, 6000, 40, before, "39.999995"))
+
+    def test_derived_stop_risk_ties_funds_at_existing_size(self):
+        for side, stop, before, after in (
+            ("long", "99997.96", ".9996", "49.9991002"),
+            ("short", "100002.03", ".9947", "49.99519735"),
+        ):
+            with self.subTest(side=side):
+                result = self.checked(side=side, risk_percent=".5", quantity_step=".01", **FEES)
+                self.assertEqual(result, expected(".5", ".49", stop, "derived", 49000, "4.9",
+                                                  9800, 200, 50, before, after, ("funds", "risk")))
+
+    def test_large_size_with_fine_step(self):
+        # Reaching the risk limit by decrementing the request would take 3.75e34 steps.
+        result = self.checked(equity="1e18", entry=100, tick=1, funding=1,
+                              quantity_step="1e-18", minimum_quantity="1e-18")
+        self.assertEqual(result, expected("5e16", "1.25e16", 99, "derived", "1.25e18", "1.25",
+                                          "2.5e17", "7.5e17", "2.5e16", "1.25e16", "2.5e16",
+                                          ("risk",)))
+
     def test_allocation_and_available_below_equity(self):
         for side, stop, half_distance in (("long", 97500, 98750), ("short", 102500, 101250)):
             self.assertEqual(self.checked(side=side, allocation=2000),
@@ -204,13 +254,30 @@ class SizingTests(unittest.TestCase):
             result = self.checked(**args, risk_percent=risk)
             self.assertEqual(result.stop, stop)
             self.assertEqual(result.loss_after_costs, Decimal(loss))
-            self.refused("no_valid_stop", **args, risk_percent=Decimal(risk) - Decimal(".001"))
+            with self.subTest(side=side):
+                self.refused("minimum_quantity", "risk", **args,
+                             risk_percent=Decimal(risk) - Decimal(".001"))
+
+    def test_low_risk_with_fine_step(self):
+        for side, stop, after in (("long", "99999.98", "39.997994001"),
+                                  ("short", "100000.02", "39.998001999")):
+            with self.subTest(side=side):
+                self.assertEqual(self.checked(side=side, risk_percent=".4", **FEES),
+                                 expected(".5", ".3999", stop, "derived", 39990, "3.999",
+                                          7998, 2002, 40, ".007998", after, ("risk",)))
+
+    def test_coarse_tick_and_funding_reduce_derived_size(self):
+        for side, one_tick, funded in (("long", 99000, "99999.90"), ("short", 101000, "100000.10")):
+            with self.subTest(side=side, tick=1000):
+                self.assertEqual(self.checked(side=side, tick=1000),
+                                 expected(".5", ".25", one_tick, "derived", 25000, "2.5",
+                                          5000, 5000, 250, 250, 250, ("risk",)))
+            with self.subTest(side=side, funding=500):
+                self.assertEqual(self.checked(side=side, funding=500),
+                                 expected(".5", ".4999", funded, "derived", 49990, "4.999",
+                                          9998, 2, 250, ".04999", "249.99999", ("risk",)))
 
     def test_stop_cannot_fit_without_resizing_or_clamping(self):
-        for side, _ in SIDES:
-            self.refused("no_valid_stop", side=side, risk_percent=".4", **FEES)
-            self.refused("no_valid_stop", side=side, tick=1000)
-            self.refused("no_valid_stop", side=side, funding=500)
         self.refused("no_valid_stop", quantity=".002")
         self.refused("no_valid_stop", quantity=".0025")
         self.assertEqual(self.checked(quantity=".0025", risk_percent="2.49999975").stop,
@@ -338,6 +405,7 @@ class SizingTests(unittest.TestCase):
         for side, direction in (("long", -1), ("short", 1)):
             for derived in (False, True):
                 fitted = 0
+                cost_reductions = 0
                 for case in range(1000):
                     entry = 1000 * rng.randint(2, 180)
                     tick = Decimal(rng.choice((".01", ".25", "1", "5", "50", "125", "500")))
@@ -360,6 +428,14 @@ class SizingTests(unittest.TestCase):
                     if rng.randrange(2):
                         args["quantity"] = Decimal(rng.randint(1, 30000)).scaleb(-4)
                     with self.subTest(case=case, **args):
-                        if self.checked(**args) is not None:
+                        result = self.checked(**args)
+                        if result is not None:
                             fitted += 1
+                            if derived and result.adjustments == ("risk",):
+                                # The next step fits the tick alone, but fails after costs.
+                                more = Fraction(result.quantity) + Fraction(args["quantity_step"])
+                                if more * Fraction(tick) <= result.risk_budget:
+                                    cost_reductions += 1
                 self.assertGreater(fitted, 500)
+                if derived:
+                    self.assertGreaterEqual(cost_reductions, 50, side)

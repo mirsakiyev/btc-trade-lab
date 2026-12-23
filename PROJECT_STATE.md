@@ -82,8 +82,13 @@ _Last updated: 2026-12-23 (task 1.5)_
     and funds; a strategy stop is kept, a missing one is derived. It is not connected to
     the ledger, the research engine or the journals, and existing run files stay readable.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical
-    inspect review ended with PASS and no findings. No correction run was used.
-  - 276 tests pass in a clean copy: 76 ledger, 177 research and 23 sizing. Full discovery
+    inspect review of the first version (`70d94e2`) ended with PASS.
+  - The owner then found a wrong rule in the spec: without a strategy stop, an entry was
+    refused when costs at the full size used up the risk budget. The size is now reduced to
+    the largest one that leaves room for a stop. One of the two allowed correction runs was
+    used. A second fresh Critical review ended with PASS and two minor documentation
+    findings, both fixed.
+  - 283 tests pass in a clean copy: 76 ledger, 177 research and 30 sizing. Full discovery
     keeps the same 602 experimental failure entries.
   - Only the sizing portion of A8 and A11 is covered.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
@@ -91,7 +96,8 @@ _Last updated: 2026-12-23 (task 1.5)_
 
 ## Current task
 
-None. Task 1.5 is committed locally and waits for the owner's acceptance.
+None. Task 1.5, including its correction, is committed locally and waits for the owner's
+final acceptance.
 
 ## Decisions
 
@@ -124,9 +130,12 @@ None. Task 1.5 is committed locally and waits for the owner's acceptance.
   interrupt such as Ctrl+C during a journal operation or its cleanup, terminate the
   process and reopen the run in a fresh one before continuing. The guarantees for atomic
   storage, ordinary errors, retries, money, protection and restart are unchanged.
-- Position sizing (1.5): slippage and funding allowances are USDT per BTC, like the 1.3 gap
-  allowance. Fee rates must always be given. If costs leave no room for a derived stop, the
-  entry is refused, not made smaller.
+- Position sizing (1.5), accepted by the owner: slippage and funding allowances are USDT per
+  BTC, like the 1.3 gap allowance; fee rates must always be given; an allocation above the
+  available balance is refused.
+- Position sizing (1.5), required by the owner: without a strategy stop, take the largest
+  eligible size that leaves room for a stop within the budget after costs. No minimum stop
+  distance.
 - Not approved by the 0.1 or 1.1 to 1.5 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
@@ -165,6 +174,9 @@ settings are catalog-listed but unconfirmed until first use.
     is compared separately.
 - Position sizing, details in `docs/position-sizing-1.5.md` under Limits: liquidation is not
   considered, and a derived stop has no minimum or maximum distance from the entry.
+- Open question for the owner (1.5): a long without a strategy stop is refused when even a
+  price of zero stays within the budget, for example 0.002 BTC at 100,000 with a budget of
+  250. A positive stop would fit, but the price derived from the budget is not positive.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -180,9 +192,10 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.5 or give corrections, and decide on a push. Then choose the next
-task. Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum
-residuals, and the accepted trace limitations of 1.3.
+Owner: accept task 1.5 or give corrections, decide the open sizing question (see "Known
+residuals"), and decide on a push. Then choose the next task. Open candidates: the rest of
+A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace
+limitations of 1.3.
 
 Exchange reconciliation, outage detection, milestone 1, production and live trading
 are open. Nothing further is approved.

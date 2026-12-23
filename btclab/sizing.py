@@ -45,8 +45,6 @@ def _derived_stop(entry, direction, tick, quantity, budget, fixed_cost, exit_rat
     # Each adverse tick lowers the exit fee for a long and raises it for a short.
     remaining = budget - quantity * (fixed_cost + exit_rate * entry)
     per_tick = quantity * tick * (1 + direction * exit_rate)
-    if remaining < per_tick:
-        raise SizingError("no_valid_stop", "budget cannot cover costs and one adverse tick")
     stop = entry + direction * tick * (remaining // per_tick)
     if stop <= 0:
         raise SizingError("no_valid_stop", "derived stop would be zero or negative")
@@ -113,8 +111,10 @@ def size_entry(
             stop = _amount("stop", stop)
             if stop % tick or direction * (stop - entry) <= 0:
                 raise SizingError("invalid_stop", "stop must be on a tick on the losing side of entry")
-            loss_per_btc = abs(entry - stop) + fixed_cost + fo * stop
-            limits["risk"] = budget // (step * loss_per_btc)
+        # Loss grows with distance, so a derived stop needs room for at least one tick.
+        risk_price = entry + direction * tick if stop is None else stop
+        loss_per_btc = abs(entry - risk_price) + fixed_cost + fo * risk_price
+        limits["risk"] = budget // (step * loss_per_btc)
 
         steps = min(limits.values())
         q = steps * step
