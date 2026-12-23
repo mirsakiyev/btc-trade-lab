@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-23 (task 1.5)_
+_Last updated: 2026-12-23 (task 1.6)_
 
 ## Completed
 
@@ -90,14 +90,26 @@ _Last updated: 2026-12-23 (task 1.5)_
     findings, both fixed.
   - 283 tests pass in a clean copy: 76 ledger, 177 research and 30 sizing. Full discovery
     keeps the same 602 experimental failure entries.
-  - Only the sizing portion of A8 and A11 is covered.
+  - The owner accepted it on 2026-12-23 as the sizing portion of A8 and A11. The rest of
+    both tests is not covered.
+  - Published on `main` as `70d94e2` (implementation) and `2825f23` (correction).
+- Task 1.6: offline isolated margin and liquidation check (`btclab/margin.py`, tests in
+  `tests/test_margin.py`). The spec, results and limits are in
+  `docs/isolated-margin-1.6.md`.
+  - One standalone calculation with one synthetic maintenance rate: margins, isolated
+    equity, buffer, liquidation threshold and verdict at a mark price, and a screen of a
+    proposed entry at the current mark and at its stop. It is not connected to sizing, the
+    ledger, the research engine or the journals, and existing run files stay readable.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical
+    inspect review ended with PASS and no findings. No correction run was used.
+  - 298 tests pass in a clean copy: 76 ledger, 177 research, 30 sizing and 15 margin. Full
+    discovery keeps the same 602 experimental failure entries.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.5, including its correction, is committed locally and waits for the owner's
-final acceptance.
+None. Task 1.6 is committed locally and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -106,9 +118,9 @@ final acceptance.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, 1.1, 1.2, 1.3, then 1.4; not 1.5) as a fast-forward
-  to `origin/main`. The 1.4 authorization was used on 2026-12-23 for `7acd328` and
-  `478d787` and has expired, like the earlier ones; every future push needs new
+  has been granted per task only (0.1, 1.1, 1.2, 1.3, 1.4, then 1.5; not 1.6) as a
+  fast-forward to `origin/main`. The 1.5 authorization was used on 2026-12-23 for `70d94e2`
+  and `2825f23` and has expired, like the earlier ones; every future push needs new
   authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -136,7 +148,14 @@ final acceptance.
 - Position sizing (1.5), required by the owner: without a strategy stop, take the largest
   eligible size that leaves room for a stop within the budget after costs. No minimum stop
   distance.
-- Not approved by the 0.1 or 1.1 to 1.5 authorizations: changes to the PRD's funding
+- Position sizing (1.5), decided by the owner: `no_valid_stop` stays when a missing strategy
+  stop leads to a nonpositive derived price, for example a long of 0.002 BTC at 100,000 with
+  a budget of 250 and zero costs. The stop is never moved to the lowest tick and the quantity
+  never increased. A valid strategy stop follows normal sizing.
+- Leveraged trading stays disabled. The margin check (1.6) is synthetic: one configurable
+  maintenance rate, and the mark is assumed to equal the stop when it triggers. The actual
+  trigger order is unproven. Venue rules, tiers, execution, feeds and UI are deferred.
+- Not approved by the 0.1 or 1.1 to 1.6 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -174,9 +193,8 @@ settings are catalog-listed but unconfirmed until first use.
     is compared separately.
 - Position sizing, details in `docs/position-sizing-1.5.md` under Limits: liquidation is not
   considered, and a derived stop has no minimum or maximum distance from the entry.
-- Open question for the owner (1.5): a long without a strategy stop is refused when even a
-  price of zero stays within the budget, for example 0.002 BTC at 100,000 with a budget of
-  250. A positive stop would fit, but the price derived from the budget is not positive.
+- Isolated margin, details in `docs/isolated-margin-1.6.md` under Limits: nothing connects it
+  to sizing yet, and the stop derived for a small entry can lie beyond liquidation.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -192,10 +210,9 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.5 or give corrections, decide the open sizing question (see "Known
-residuals"), and decide on a push. Then choose the next task. Open candidates: the rest of
-A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace
-limitations of 1.3.
+Owner: accept task 1.6 or give corrections, and decide on a push. Then choose the next
+task. Open candidates: connecting sizing with the margin check, the rest of A8 and A11,
+quantity and lot rules for sub-minimum residuals, and the accepted trace limitations of 1.3.
 
-Exchange reconciliation, outage detection, milestone 1, production and live trading
-are open. Nothing further is approved.
+Leveraged trading stays disabled. Exchange reconciliation, outage detection, milestone 1,
+production and live trading are open. Nothing further is approved.

@@ -1,8 +1,8 @@
 # Task 1.5 — Offline position sizing for one entry
 
-Status: implemented, reviewed and verified for the scope below. Project-authored
-specification; all values are synthetic. It covers only the sizing calculations of acceptance
-tests A8 and A11.
+Status: accepted by the owner on 2026-12-23 for the sizing portion of acceptance tests A8 and
+A11. Published on `main` as `70d94e2` (implementation) and `2825f23` (correction).
+Project-authored specification; all values are synthetic. The rest of A8 and A11 is not covered.
 
 ## Purpose and scope
 
@@ -66,7 +66,8 @@ Let E = entry, S = stop, q = quantity, L = leverage, and `fi`, `fo` the fee rate
 4. **Derived stop.** Only when `stop` is absent, and only after the final size is known. It is
    the price farthest from the entry at which loss after costs still fits the budget, rounded
    toward the entry to a tick. The `risk` limit guarantees at least one tick on the losing side.
-   If the price is not positive, refuse; a smaller size would only move it further away.
+   If the price is not positive, refuse with `no_valid_stop`: a smaller size would only move it
+   further away. The stop is never moved to the lowest tick and the quantity never increased.
 5. **Minimums.** Refuse a final size of zero, below `minimum_quantity`, or with a notional below
    `minimum_notional`. Never round up. This is also the result if costs leave room only for a
    smaller size than the minimum.
@@ -153,19 +154,22 @@ Python 3.12.10.
   - Correction: PASS. It matched 23,040 small-grid proposals against every quantity step and
     stop tick, and compared 112,000 proposals with the first version. Its two minor findings
     concerned this document and are fixed.
+- **Acceptance**: the owner accepted the task, including the refusal in rule 4 when no positive
+  stop can be derived.
 
 ## Limits
 
 - The loss is a plan, not a guarantee. A price gap or slippage above the allowance can lose more.
 - Liquidation is not considered. For a small request a derived stop can lie far from the entry
-  and beyond the liquidation price: a short of 0.002 BTC gets 225,000.
+  and beyond the liquidation price: a short of 0.002 BTC gets 225,000. Task 1.6 checks this
+  separately (`docs/isolated-margin-1.6.md`).
 - No minimum stop distance is set. The largest size is taken even if only a stop very close to
   the entry fits: with 0.4% risk, 0.05% fees each way and step 0.0001, 0.3999 BTC gets a stop
   0.02 USDT from the entry, and nearly all of the planned loss is fees.
 - A long without a stop is refused if even a price of zero stays within the budget (rule 4), for
-  example a request of 0.002 BTC. A positive stop would fit the budget, but the derived price is
-  not positive. Whether to keep this is an open question for the owner. With a strategy stop
-  such an entry is sized normally.
+  example 0.002 BTC at 100,000 with a budget of 250 and zero costs. A positive stop would fit the
+  budget, but the derived price is not positive. The owner decided to keep this refusal. With a
+  valid strategy stop such an entry is sized normally.
 - The caller supplies current equity, contract rules, fees and allowances. Nothing checks them
   against an exchange.
 - The plan is exact, while the ledger rounds each fee to 8 decimals, so a booked loss can differ
