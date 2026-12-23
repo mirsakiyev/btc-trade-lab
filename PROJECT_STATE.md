@@ -61,9 +61,14 @@ _Last updated: 2026-12-23 (task 1.4)_
     correction runs are used: the first stopped on a sandbox denial after writing
     tests, the second completed the correction.
   - The first fresh review was stopped by the provider's content filter. The second,
-    neutrally worded, found four points beyond three that Claude had reported. All are
-    corrected except type-only digest differences, a documented limit. Claude
-    rechecked the final code; there was no second independent review of it.
+    neutrally worded, ended with FAIL and four findings beyond three points that Claude
+    had reported. All were corrected except type-only digest differences.
+  - A further fresh Critical review of commit `7acd328`, authorized by the owner, also
+    ended with FAIL. It confirmed those corrections and found two interrupt issues, both
+    rated important: a call guard that can stay locked, and a connection that can stay
+    open when cleanup is interrupted. It observed no wrong cash, exposure or protection
+    and no repeated effect. Claude reproduced both on real files.
+  - The owner chose a documentation-only resolution. The code is unchanged since `7acd328`.
   - 253 tests pass in a clean copy: 76 ledger and 177 research. Full discovery keeps
     the same 602 experimental failure entries.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
@@ -71,7 +76,8 @@ _Last updated: 2026-12-23 (task 1.4)_
 
 ## Current task
 
-None. Task 1.4 waits for the owner's acceptance.
+None. Task 1.4, including the documented interrupt limitations, waits for the owner's
+acceptance.
 
 ## Decisions
 
@@ -99,6 +105,10 @@ None. Task 1.4 waits for the owner's acceptance.
   and one repair. The caller establishes continuity; there is no automatic gap or
   outage detection. All 1.3 freeze and funding rules hold across a restart. Recovery
   never relies on `REPAIRED` or `NO_HIT`.
+- Task 1.4 guarantees recovery after the process has ended. After an asynchronous
+  interrupt such as Ctrl+C during a journal operation or its cleanup, terminate the
+  process and reopen the run in a fresh one before continuing. The guarantees for atomic
+  storage, ordinary errors, retries, money, protection and restart are unchanged.
 - Not approved by the 0.1, 1.1, 1.2, 1.3 or 1.4 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
@@ -127,6 +137,14 @@ settings are catalog-listed but unconfirmed until first use.
   length of a run.
 - `resume(seq)` is the caller's statement. A wrong statement after lost data is not
   detected.
+- Run journal, details in `docs/run-recovery-1.4.md` under Limits:
+  - An interrupt at the call guard (`run.py:63`, `run.py:67`) can leave a live handle
+    that refuses every call and `close()`. An interrupt while cleanup closes the
+    connection (`journal.py:254`, `journal.py:419`) can keep the file locked. The
+    committed file stays correct; ending the process clears both.
+  - The checkpoint digest does not see type-only differences or dictionary order. Valid
+    calls with the same engine cannot produce them, and the order of the ledger history
+    is compared separately.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.

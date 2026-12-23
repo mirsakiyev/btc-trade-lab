@@ -1,15 +1,21 @@
 # Task 1.4 — Offline restart recovery of a research run
 
-Status: implemented, reviewed and verified for the offline scope below. Project-authored
-specification; all values are synthetic. It extends `docs/research-replay-1.3.md` (the
-"1.3 rules") and follows the storage approach of `docs/ledger-a4.md`. Both stay in force
-unchanged.
+Status: implemented and verified for the offline scope below; waiting for the owner's
+acceptance. The independent review of the code ended with FAIL because of two interrupt
+limitations (see Results). By the owner's decision they are documented here instead of
+corrected in code.
+
+Project-authored specification; all values are synthetic. It extends
+`docs/research-replay-1.3.md` (the "1.3 rules") and follows the storage approach of
+`docs/ledger-a4.md`. Both stay in force unchanged.
 
 ## Purpose and scope
 
 A research run must survive an abrupt process exit at any point. After reopening
 and redelivery, orders, protection, position, cash and history equal those of an
-uninterrupted run, and every fill and funding effect exists once.
+uninterrupted run, and every fill and funding effect exists once. This guarantee
+applies once the process has ended. In a running process, ordinary errors follow "Calls",
+rule 5, and an interrupt such as Ctrl+C follows "Interrupts".
 
 - Method: store the ordered calls and rebuild the run by replaying them through
   `ResearchRun` and `Account`. Order and protection state is never restored from a
@@ -100,14 +106,35 @@ exactly the same engine.
 5. An error before the commit rolls back and publishes nothing. If the commit outcome is
    uncertain, reload the file before anything else, and report the call as accepted only
    if it is stored. This does not pause the run, because the caller has lost nothing.
-   However a call ends, also by a second interrupt during this recovery, the handle is
-   either closed or shows exactly the committed file, with no transaction left open and, if
-   closed, no lock kept. If the caller gets an exception and does not know the outcome, it
-   reads `sequence` or reopens, and sends the call again with its original number.
+   After an ordinary error, also one during this recovery, the handle is either closed or
+   shows exactly the committed file, with no transaction left open and, if closed, no lock
+   kept. If the caller gets such an error and does not know the outcome, it reads `sequence`
+   or reopens, and sends the call again with its original number. An asynchronous interrupt
+   is not an ordinary error; see "Interrupts".
 6. Nested calls are refused.
 7. Text must be valid Unicode. Every integer in a call or in the configuration must lie
    between -2^60 and 2^60, so that every derived time fits SQLite's 64-bit integers. This
    also holds for a retry. Anything else is refused with `ResearchError` before any change.
+
+## Interrupts
+
+An asynchronous interrupt, such as Ctrl+C (`KeyboardInterrupt`), can arrive between any two
+steps of a journal operation or of its cleanup. This includes creating, opening and closing.
+
+**Required procedure.** Terminate the affected process and reopen the run in a fresh process
+before continuing. Do not go on in the interrupted process, even if the handle seems usable.
+In the fresh process read `sequence`, state continuity with `resume(seq)`, and send the
+unacknowledged call again with its original number. Only a file whose creation was
+interrupted cannot be reopened; it is refused (see Limits).
+
+**Still guaranteed.** The interrupted call is stored completely or not at all, with all its
+ledger events and the checkpoint. After reopening in a fresh process, cash, position,
+protection, pending exit and history equal an uninterrupted run, and sending the call again
+has no second effect.
+
+**Not guaranteed.** Until the interrupted process ends, its handle may refuse every call and
+`close()`, and the file may stay locked for other writers. The two known cases are listed
+under Limits.
 
 ## Opening
 
@@ -194,29 +221,70 @@ Run on the owner's Windows workstation, Python 3.12.10.
   - every call of the 151 research tests (about 19,500) through the journal, with about
     6,700 random reopenings: no difference from `ResearchRun`;
   - an exit at every call and boundary of four streams (132 cases), and at every executed
-    line of the journal module during two calls;
+    line of `journal.py` during two calls;
   - 240 terminations at random moments, many inside a transaction or between commit and
     acknowledgment;
   - 352 single changes or deletions of stored values: all refused, files unchanged;
   - 37,181 random calls through the earlier and the current `run.py`: identical results,
     errors and state.
-- **Independent review**: a fresh Critical review found no difference in ordinary replay.
-  Its findings about SQLite silently ignoring a transaction command, an unreadable version
-  probe, the order of the final ledger history and two unclear rules are corrected, together
-  with three points found before it (interrupts during recovery, an open transaction after
-  `commit()`, very large integers). The corrected code was rechecked by the orchestrator,
-  not by a second independent review.
+- **Independent review before the last correction**: FAIL. It found no difference in ordinary
+  replay. Its four findings were: an ignored `BEGIN` (blocking), an ignored `ROLLBACK`
+  (important), a writable open after an unreadable version probe (important), and differences
+  that the digest does not see (minor). It also named two unclear rules. The last correction
+  addressed all of these except the type part of the digest finding. It also addressed three
+  points found earlier: interrupts during recovery, an open transaction after `commit()`, and
+  very large integers.
+- **Independent review of the corrected code** (commit `7acd328`, fresh session): FAIL.
+  - Earlier findings: the first three are fixed. The digest finding is partly fixed: the order
+    of the ledger history is now compared, the type part remains.
+  - Two remaining issues, both rated important: the interrupt limitations 1 and 2 under Limits.
+    They broke an earlier rule of this document, which promised a closed or correct handle
+    after an interrupt at any line. The reviewer recommended not accepting that commit.
+  - It observed no wrong cash, exposure or protection and no repeated effect. Atomic storage,
+    retries, pending protection, clock calls, continuity and ordinary uncertain commits passed.
+    96 restart prefixes matched uninterrupted runs, and `ResearchRun` matched the 1.3 version
+    over 4,392 calls.
+  - Its sandbox could not run the file-based tests or real process exits. Those results come
+    from the runs listed above.
+  - Both issues were then reproduced on real files. The earlier line-by-line interrupt check
+    had covered `journal.py` only, not the call guard in `run.py`.
+- **Decision of the owner**: no further code correction. The rule for interrupts is the one
+  under "Interrupts"; the code is unchanged since `7acd328`.
 
 ## Limits
 
+**Interrupts in a running process.** Line numbers refer to commit `7acd328`. In both cases the
+committed file stays correct and ending the process releases the lock.
+
+1. **Call guard** (`run.py:63` and `run.py:67`). One interrupt at the guard that refuses nested
+   calls can leave it locked. Every later call and `close()` then fail with "nested call on
+   this run", and the file stays locked. The guard dates from task 1.3, but the journal depends
+   on it. Asynchronous interrupts reached it when aimed at the guard alone (531 of 3,191), and not in
+   2,943 interrupts during whole journal calls.
+2. **Cleanup** (`journal.py:254` and `journal.py:419`). An interrupt at the closing line, while
+   another failure is already being handled, can leave the SQLite connection open. The file then
+   stays locked while the exception is referenced, in some cases with an uncommitted
+   transaction, which is never part of the committed file. This includes refusing a damaged file.
+
+**Digest.** The checkpoint digest compares text. It does not see:
+- a value of another type with the same text or elements, such as a decimal and a string, or a
+  list and a tuple;
+- the order of dictionary entries. The order of the ledger history has its own exact comparison.
+
+It does see decimal scale, list order and every value whose text changed. A live call and its
+replay build their state from the same stored input with the same engine version, so valid
+calls cannot produce such a difference. The reviewer concluded that this limits the comparison
+only and does not compromise recovery of money, exposure, protection, pending orders or the
+trace. A stricter comparison of types and order found no difference in 6,726 reopenings over
+19,523 calls.
+
+**Other limits.**
 - This proves recovery from a process exit, not from power loss or an operating system crash.
 - The run cannot verify a continuity statement. A wrong `resume` after lost data goes
   unnoticed, and so can a stop that was touched meanwhile.
 - Every source change in `btclab/ledger` or `btclab/research`, even a comment, makes earlier
   run files unreadable. There are no migrations.
 - A consistent rewrite of a file by hand is not detected.
-- The digest treats values with the same text, such as a decimal and a string, as equal. The
-  same engine cannot produce such a difference.
 - Each call rewrites the digest and compares all stored rows, so its cost grows with the run:
   about 5 ms at first and 10 ms after 800 calls. Reopening 800 calls took about 0.1 s. There
   are no snapshots; this is not meant for a live feed.
