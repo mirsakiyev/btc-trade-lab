@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-23 (task 1.6)_
+_Last updated: 2026-12-23 (task 1.7)_
 
 ## Completed
 
@@ -104,12 +104,27 @@ _Last updated: 2026-12-23 (task 1.6)_
     inspect review ended with PASS and no findings. No correction run was used.
   - 298 tests pass in a clean copy: 76 ledger, 177 research, 30 sizing and 15 margin. Full
     discovery keeps the same 602 experimental failure entries.
+  - The owner accepted it on 2026-12-23 as a standalone synthetic margin check, including the
+    documented assumptions and limitations.
+  - Published on `main` as `11ebdad`.
+- Task 1.7: offline pre-trade validation of one entry (`btclab/pretrade.py`, tests in
+  `tests/test_pretrade.py`). The spec, results and limits are in
+  `docs/pre-trade-validation-1.7.md`.
+  - One function sizes a proposed entry (1.5), screens exactly that size and stop (1.6) and
+    returns one decision with the failed check and its original reasons. It adds no formulas,
+    and both modules are unchanged. It is not connected to the ledger, the research engine or
+    the journals, and existing run files stay readable.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical
+    inspect review ended with PASS and two minor findings about the wording of the 1.6
+    document, both fixed. No correction run was used.
+  - 308 tests pass in a clean copy: 76 ledger, 177 research, 30 sizing, 15 margin and 10
+    pre-trade. Full discovery keeps the same 602 experimental failure entries.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.6 is committed locally and waits for the owner's acceptance.
+None. Task 1.7 is committed locally and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -118,10 +133,9 @@ None. Task 1.6 is committed locally and waits for the owner's acceptance.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, 1.1, 1.2, 1.3, 1.4, then 1.5; not 1.6) as a
-  fast-forward to `origin/main`. The 1.5 authorization was used on 2026-12-23 for `70d94e2`
-  and `2825f23` and has expired, like the earlier ones; every future push needs new
-  authorization.
+  has been granted per task only (0.1, 1.1, 1.2, 1.3, 1.4, 1.5, then 1.6; not 1.7) as a
+  fast-forward to `origin/main`. The 1.6 authorization was used on 2026-12-23 for `11ebdad`
+  and has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
   application changes also get a fresh Critical inspect review.
@@ -155,7 +169,13 @@ None. Task 1.6 is committed locally and waits for the owner's acceptance.
 - Leveraged trading stays disabled. The margin check (1.6) is synthetic: one configurable
   maintenance rate, and the mark is assumed to equal the stop when it triggers. The actual
   trigger order is unproven. Venue rules, tiers, execution, feeds and UI are deferred.
-- Not approved by the 0.1 or 1.1 to 1.6 authorizations: changes to the PRD's funding
+- Margin check (1.6), accepted by the owner: a stop that the mark has already reached is
+  invalid; an unsafe entry is returned as not accepted, while malformed input raises an
+  error; `margin_state` always needs the settled funding.
+- Pre-trade validation (1.7), required by the owner: approve only if sizing and screening both
+  pass, always screen with the configured leverage, and never try again with another leverage,
+  size or stop. An approval is not an order or a permission to trade.
+- Not approved by the 0.1 or 1.1 to 1.7 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -193,8 +213,12 @@ settings are catalog-listed but unconfirmed until first use.
     is compared separately.
 - Position sizing, details in `docs/position-sizing-1.5.md` under Limits: liquidation is not
   considered, and a derived stop has no minimum or maximum distance from the entry.
-- Isolated margin, details in `docs/isolated-margin-1.6.md` under Limits: nothing connects it
-  to sizing yet, and the stop derived for a small entry can lie beyond liquidation.
+- Isolated margin, details in `docs/isolated-margin-1.6.md` under Limits: the stop that sizing
+  derives for a small entry can lie beyond liquidation. Only the pre-trade validation (1.7)
+  rejects such an entry; sizing alone does not notice it.
+- Pre-trade validation, details in `docs/pre-trade-validation-1.7.md` under Limits: it judges
+  one entry with the given values. Other positions, a later mark and later funding are not
+  considered.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -210,9 +234,9 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.6 or give corrections, and decide on a push. Then choose the next
-task. Open candidates: connecting sizing with the margin check, the rest of A8 and A11,
-quantity and lot rules for sub-minimum residuals, and the accepted trace limitations of 1.3.
+Owner: accept task 1.7 or give corrections, and decide on a push. Then choose the next
+task. Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum
+residuals, and the accepted trace limitations of 1.3.
 
 Leveraged trading stays disabled. Exchange reconciliation, outage detection, milestone 1,
 production and live trading are open. Nothing further is approved.

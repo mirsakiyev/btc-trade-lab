@@ -1,7 +1,7 @@
 # Task 1.6 — Offline isolated margin and liquidation check
 
-Status: implemented, reviewed and verified for the scope below. Project-authored
-specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-23 as a standalone synthetic margin check. Published on
+`main` as `11ebdad`. Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -143,6 +143,10 @@ Python 3.12.10.
   - 514,859 entries sized by Task 1.5 had the same margin here and never failed the funds check.
 - **Independent review** (fresh session, read-only): PASS, no findings. It compared 26,166 cases
   with its own formulas. No correction was needed.
+- **Acceptance**: the owner accepted the task with the limits below and three choices of this
+  specification: a stop that the mark has already reached is invalid; an unsafe entry is returned
+  as not accepted, while malformed input raises an error; `margin_state` always requires
+  `settled_funding`.
 
 ## Limits
 
@@ -155,7 +159,8 @@ Python 3.12.10.
   the mark; only `margin_state` with the settled total shows that.
 - Exit fee and slippage at the stop are not part of the buffer (rule 2).
 - The stop that Task 1.5 derives for a small entry without a strategy stop can lie beyond
-  liquidation. With 10,000 equity, 2.5% risk, entry 100,000, leverage 5, maintenance 0.5% and no
-  fees, requests below 0.0128 BTC long or 0.0129 BTC short do not pass both calculations. Nothing
-  connects the two yet.
+  liquidation. With 10,000 equity, 2.5% risk, entry 100,000, quantity step 0.0001, leverage 5,
+  maintenance 0.5% and no fees, requests below 0.0128 BTC long or 0.0129 BTC short do not pass
+  both calculations. Sizing alone does not notice this. Task 1.7 runs both
+  (`docs/pre-trade-validation-1.7.md`).
 - The caller supplies position, prices, rates and funding. Nothing checks them against a venue.
