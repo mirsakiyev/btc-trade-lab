@@ -81,7 +81,8 @@ Amounts are exact decimal text that keeps the validated scale; times are integer
 No float and no pickle. The digest does not depend on the process or hash seed.
 
 **Engine version**: a SHA-256 fingerprint of the source files of `btclab.ledger` and
-`btclab.research`, independent of line endings and location. A file opens only with
+`btclab.research`, independent of line endings and location. Since Task 1.8 it also covers
+`btclab/pretrade.py`, `btclab/sizing.py` and `btclab/margin.py`. A file opens only with
 exactly the same engine.
 
 ## Calls
@@ -286,7 +287,8 @@ trace. A stricter comparison of types and order found no difference in 6,726 reo
 - This proves recovery from a process exit, not from power loss or an operating system crash.
 - The run cannot verify a continuity statement. A wrong `resume` after lost data goes
   unnoticed, and so can a stop that was touched meanwhile.
-- Every source change in `btclab/ledger` or `btclab/research`, even a comment, makes earlier
+- Every source change in `btclab/ledger`, `btclab/research` or, since Task 1.8,
+  `btclab/pretrade.py`, `btclab/sizing.py` and `btclab/margin.py`, even a comment, makes earlier
   run files unreadable. There are no migrations.
 - A consistent rewrite of a file by hand is not detected.
 - Each call rewrites the digest and compares all stored rows, so its cost grows with the run:

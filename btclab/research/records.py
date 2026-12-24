@@ -44,15 +44,31 @@ def amounts(obj, *names, signed=False, positive=False):
 
 @dataclass(frozen=True)
 class Levels:
-    stop: Decimal
+    stop: Decimal | None
     target: Decimal | None = None
     target_order: str = "market"
 
     def __post_init__(self):
         text(self.target_order)
-        amounts(self, "stop", positive=True)
+        if self.stop is not None:
+            amounts(self, "stop", positive=True)
         if self.target is not None:
             amounts(self, "target", positive=True)
+
+
+@dataclass(frozen=True)
+class PreTrade:
+    preset: str
+    risk_percent: Decimal
+    maintenance_rate: Decimal
+
+    def __post_init__(self):
+        text(self.preset)
+        require(self.preset in ("day", "swing"), "invalid preset")
+        amounts(self, "risk_percent", positive=True)
+        amounts(self, "maintenance_rate")
+        require(self.risk_percent <= 100, "invalid risk_percent")
+        require(self.maintenance_rate < 1, "invalid maintenance_rate")
 
 
 @dataclass(frozen=True)
@@ -73,8 +89,13 @@ class Config:
     short: Levels | None = None
     entry_order: str = "market"
     trigger_basis: str = "last"
+    pretrade: PreTrade | None = None
 
     def __post_init__(self):
+        if self.pretrade is None:
+            for levels in (self.long, self.short):
+                if type(levels) is Levels:
+                    require(levels.stop is not None, "invalid stop")
         text(self.contract, self.entry_order, self.trigger_basis)
         amounts(self, "quantity", signed=True)  # Lot validity is an order decision.
         amounts(self, "quantity_step", "minimum_quantity", "tick", positive=True)
@@ -83,6 +104,9 @@ class Config:
                  self.quote_age_ms, self.signal_deadline_ms)
         millis(*times)
         require(min(times) >= 0, "negative duration")
+        if self.pretrade is not None:
+            require(type(self.pretrade) is PreTrade, "expected PreTrade")
+            object.__setattr__(self, "pretrade", replace(self.pretrade))
         for side in ("long", "short"):
             levels = getattr(self, side)
             if levels is not None:
@@ -154,6 +178,19 @@ class Quote(_Source):
         require(self.side in ("bid", "ask") and self.event_time <= self.available_at, "invalid quote")
         if self.price is not None or self.size is not None:
             amounts(self, "price", "size", positive=True)
+
+
+@dataclass(frozen=True)
+class Mark(_Source):
+    event_time: int
+    available_at: int = field(compare=False)
+    price: Decimal
+
+    def __post_init__(self):
+        super().__post_init__()
+        millis(self.event_time, self.available_at)
+        require(self.event_time <= self.available_at, "early mark")
+        amounts(self, "price", positive=True)
 
 
 @dataclass(frozen=True)

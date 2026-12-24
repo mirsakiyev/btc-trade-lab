@@ -1,7 +1,8 @@
 # Task 1.7 — Offline pre-trade validation of one entry
 
-Status: implemented, reviewed and verified for the scope below. Project-authored specification;
-all values are synthetic.
+Status: accepted by the owner on 2026-12-23 for the scope below. Published on `main` as
+`b230e3a`. Project-authored specification; all values are synthetic. Task 1.8
+(`docs/replay-pre-trade-1.8.md`) uses this function in an optional path of the research replay.
 
 ## Purpose and scope
 
@@ -103,7 +104,8 @@ Python 3.12.10.
 - **Separate checks, not part of the repository**:
   - 218,672 random proposals gave the same decision as direct calls, in every field, with each
     check called at most once. 192,492 of them also matched a calculation with exact fractions
-    that uses neither module;
+    that uses neither module. The other 26,180 each had one deliberately malformed value; they
+    were compared only with the direct calls, and none was approved;
   - the tests noticed all 50 deliberately wrong variants of the function.
 - **Independent review** (fresh session, read-only): PASS, no findings in the function or its
   tests. It compared 65,371 proposals with direct calls. Its two minor findings concerned the
@@ -117,8 +119,11 @@ Python 3.12.10.
   price needs a new check. Nothing checks how far the mark is from the planned entry.
 - It sees one entry by itself. Other positions and orders are unknown to it, so the caller must
   leave their collateral out of `available`.
-- Only the first failed check is reported. A malformed mark or maintenance rate shows up only
-  after sizing has passed.
+- Only the first failed stage is reported. A sizing failure skips screening, so a malformed mark
+  or maintenance rate shows up only after sizing has passed.
+- A rejected screen keeps every reason it returned, in the original order. Malformed input is
+  different: each check stops at the first invalid value it finds, so further ones may stay
+  unreported.
 - The preset leverages 5 and 3 stand in both `sizing.py` and `pretrade.py`; the tests of each
   module fix them.
 - The caller supplies all values. Nothing checks them against a venue.

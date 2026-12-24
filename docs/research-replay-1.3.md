@@ -15,7 +15,9 @@ unresolved. A simulated fill is always labelled with its evidence.
 
 - Code: `btclab/research/`. Tests: `tests/research/`. Python 3.12 standard
   library only.
-- Import only `btclab.ledger` public names plus `btclab.ledger.money` helpers.
+- Import only `btclab.ledger` public names plus `btclab.ledger.money` helpers. Task 1.8
+  adds `btclab.pretrade` for its optional entry check (`docs/replay-pre-trade-1.8.md`).
+  Without that option the rules below apply unchanged.
   Never import `btclab.replay` or `tests.replay`. The `Account` is the only
   place where cash, fees, funding and position change.
 - One run = one instrument, one fully collateralized 10,000 USDT account, at

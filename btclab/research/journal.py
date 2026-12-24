@@ -16,7 +16,7 @@ from btclab.ledger.journal import _event_row, _stored
 from btclab.ledger.money import ARITHMETIC
 
 from .records import (
-    Backfill, Config, ConflictError, GapEnd, GapStart, Levels, MinuteBar, Quote,
+    Backfill, Config, ConflictError, GapEnd, GapStart, Levels, Mark, MinuteBar, PreTrade, Quote,
     ResearchError, Settlement, Signal, Trade, millis, require,
 )
 from .run import ResearchRun, _record
@@ -36,8 +36,8 @@ class Operation(NamedTuple):
 def _fingerprint():
     root = Path(__file__).resolve().parents[1]
     digest = sha256()
-    for package in ("ledger", "research"):
-        for path in sorted((root / package).rglob("*.py"), key=Path.as_posix):
+    for pattern in ("ledger/**/*.py", "research/**/*.py", "pretrade.py", "sizing.py", "margin.py"):
+        for path in sorted(root.glob(pattern), key=Path.as_posix):
             digest.update(path.relative_to(root).as_posix().encode() + b"\0")
             digest.update(path.read_text(encoding="utf-8").encode() + b"\0")
     return digest.hexdigest()
@@ -66,8 +66,8 @@ _SCHEMA = (
         pending_reason TEXT, eligible_at INTEGER, digest TEXT NOT NULL
     ) STRICT""",
 )
-_INPUTS = {t.__name__: t for t in (Config, Levels, MinuteBar, Signal, Quote, Trade, Settlement,
-                                    GapStart, GapEnd, Backfill)}
+_INPUTS = {t.__name__: t for t in (Config, Levels, PreTrade, MinuteBar, Signal, Quote, Mark,
+                                    Trade, Settlement, GapStart, GapEnd, Backfill)}
 
 
 def _check_inputs(*values):

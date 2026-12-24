@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-23 (task 1.7)_
+_Last updated: 2026-12-23 (task 1.8)_
 
 ## Completed
 
@@ -79,8 +79,8 @@ _Last updated: 2026-12-23 (task 1.7)_
   `tests/test_sizing.py`). The spec, results and limits are in
   `docs/position-sizing-1.5.md`.
   - One standalone calculation: the largest whole-step size within risk budget, leverage
-    and funds; a strategy stop is kept, a missing one is derived. It is not connected to
-    the ledger, the research engine or the journals, and existing run files stay readable.
+    and funds; a strategy stop is kept, a missing one is derived. The task did not
+    connect it to the ledger, the research engine or the journals; see task 1.8.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical
     inspect review of the first version (`70d94e2`) ended with PASS.
   - The owner then found a wrong rule in the spec: without a strategy stop, an entry was
@@ -98,8 +98,8 @@ _Last updated: 2026-12-23 (task 1.7)_
   `docs/isolated-margin-1.6.md`.
   - One standalone calculation with one synthetic maintenance rate: margins, isolated
     equity, buffer, liquidation threshold and verdict at a mark price, and a screen of a
-    proposed entry at the current mark and at its stop. It is not connected to sizing, the
-    ledger, the research engine or the journals, and existing run files stay readable.
+    proposed entry at the current mark and at its stop. The task did not connect it to sizing,
+    the ledger, the research engine or the journals; see tasks 1.7 and 1.8.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical
     inspect review ended with PASS and no findings. No correction run was used.
   - 298 tests pass in a clean copy: 76 ledger, 177 research, 30 sizing and 15 margin. Full
@@ -111,20 +111,42 @@ _Last updated: 2026-12-23 (task 1.7)_
   `tests/test_pretrade.py`). The spec, results and limits are in
   `docs/pre-trade-validation-1.7.md`.
   - One function sizes a proposed entry (1.5), screens exactly that size and stop (1.6) and
-    returns one decision with the failed check and its original reasons. It adds no formulas,
-    and both modules are unchanged. It is not connected to the ledger, the research engine or
-    the journals, and existing run files stay readable.
+    returns one decision with the first failed stage and its original reasons. It adds no
+    formulas, and both modules are unchanged. The task did not connect it to the ledger, the
+    research engine or the journals; see task 1.8.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical
     inspect review ended with PASS and two minor findings about the wording of the 1.6
     document, both fixed. No correction run was used.
   - 308 tests pass in a clean copy: 76 ledger, 177 research, 30 sizing, 15 margin and 10
+    pre-trade. Full discovery keeps the same 602 experimental failure entries.
+  - The owner accepted it on 2026-12-23 on the condition of two quick verifications. Both passed
+    before the push.
+  - Published on `main` as `b230e3a`.
+- Task 1.8: pre-trade validation in the offline research replay (`btclab/research/`, tests in
+  `tests/research/test_run_pretrade.py` and `tests/research/test_pretrade_journal.py`). The spec,
+  results and limits are in `docs/replay-pre-trade-1.8.md`.
+  - One optional path of `ResearchRun`. The only entry must pass `validate_entry` (1.7) at the
+    decision and again at the executable ask or bid, with the approved size and the frozen stop.
+    A recheck that offers another size or stop fails. Leverage is 1x for Day and Swing. Without
+    the option a run behaves as before.
+  - Both checks need a fresh synthetic mark, which is a new input. The journal rebuilds the
+    approval by replay. The engine version now also covers `pretrade.py`, `sizing.py` and
+    `margin.py`, and run files written before this task can no longer be opened.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical inspect
+    review ended with FAIL: both checks counted less than the ledger books for an exit estimated
+    at the stop, the tests missed five wrong variants, and one error message of the default path
+    had changed. A second fresh review of the corrected version found no wrong booking but also
+    ended with FAIL: the order of two error messages in the default path, and ten more wrong
+    variants that the tests missed. Both allowed correction runs are used. Claude rechecked every
+    finding; there was no third review.
+  - 357 tests pass in a clean copy: 76 ledger, 226 research, 30 sizing, 15 margin and 10
     pre-trade. Full discovery keeps the same 602 experimental failure entries.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.7 is committed locally and waits for the owner's acceptance.
+None. Task 1.8 is committed locally and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -133,9 +155,9 @@ None. Task 1.7 is committed locally and waits for the owner's acceptance.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, 1.1, 1.2, 1.3, 1.4, 1.5, then 1.6; not 1.7) as a
-  fast-forward to `origin/main`. The 1.6 authorization was used on 2026-12-23 for `11ebdad`
-  and has expired, like the earlier ones; every future push needs new authorization.
+  has been granted per task only (0.1, then 1.1 to 1.7; not 1.8) as a fast-forward to
+  `origin/main`. The 1.7 authorization was used on 2026-12-23 for `b230e3a` and has expired,
+  like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
   application changes also get a fresh Critical inspect review.
@@ -175,7 +197,17 @@ None. Task 1.7 is committed locally and waits for the owner's acceptance.
 - Pre-trade validation (1.7), required by the owner: approve only if sizing and screening both
   pass, always screen with the configured leverage, and never try again with another leverage,
   size or stop. An approval is not an order or a permission to trade.
-- Not approved by the 0.1 or 1.1 to 1.7 authorizations: changes to the PRD's funding
+- Pre-trade validation in the replay (1.8), required by the owner: leverage 1x for Day and Swing;
+  one check at the candle close and one at the executable price; the approved quantity, risk
+  budget, stop, target and timing are frozen; never resize, move the stop or wait for a better
+  quote; a separate fresh mark at both checks. It is optional, and the defaults stay unchanged.
+- Pre-trade validation in the replay (1.8), chosen in the specification and waiting for the
+  owner's acceptance: one mark may serve both checks while it is fresh; the mark must stand before
+  the signal in the stream; both checks count the gap allowance as an estimate at the stop would
+  book it, in whole ticks and with the exit fee; a refused decision is an `OrderRejection`, a
+  failed recheck only `MISSED`; there is no setting for a funding allowance, a minimum notional or
+  an allocation; a `Levels` without a stop can be built, but `Config` refuses it without the option.
+- Not approved by the 0.1 or 1.1 to 1.8 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -198,15 +230,15 @@ settings are catalog-listed but unconfirmed until first use.
     support.
 - A plain `ResearchRun` keeps its state in memory. Only a run opened through
   `RunJournal` survives a restart.
-- Any source change in `btclab/ledger` or `btclab/research` makes earlier run files
-  unreadable (exact engine version, no migrations). The cost per call grows with the
-  length of a run.
+- Any source change in `btclab/ledger`, `btclab/research`, `btclab/pretrade.py`,
+  `btclab/sizing.py` or `btclab/margin.py` makes earlier run files unreadable (exact engine
+  version, no migrations). The cost per call grows with the length of a run.
 - `resume(seq)` is the caller's statement. A wrong statement after lost data is not
   detected.
 - Run journal, details in `docs/run-recovery-1.4.md` under Limits:
-  - An interrupt at the call guard (`run.py:63`, `run.py:67`) can leave a live handle
-    that refuses every call and `close()`. An interrupt while cleanup closes the
-    connection (`journal.py:254`, `journal.py:419`) can keep the file locked. The
+  - An interrupt at the call guard (`run.py:63`, `run.py:67` in `7acd328`) can leave a live
+    handle that refuses every call and `close()`. An interrupt while cleanup closes the
+    connection (`journal.py:254`, `journal.py:419` there) can keep the file locked. The
     committed file stays correct; ending the process clears both.
   - The checkpoint digest does not see type-only differences or dictionary order. Valid
     calls with the same engine cannot produce them, and the order of the ledger history
@@ -219,6 +251,11 @@ settings are catalog-listed but unconfirmed until first use.
 - Pre-trade validation, details in `docs/pre-trade-validation-1.7.md` under Limits: it judges
   one entry with the given values. Other positions, a later mark and later funding are not
   considered.
+- Pre-trade validation in the replay, details in `docs/replay-pre-trade-1.8.md` under Limits: an
+  entry whose size was cut by the risk budget, or whose stop was derived, fills only at the
+  candle close or better, apart from rounding to whole steps and ticks. A short that uses all
+  funds fails even at a better bid. Later funding is outside the planned budget, and marks are not
+  used after the entry. No test in the repository covers that a mark never triggers an exit.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -234,7 +271,7 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.7 or give corrections, and decide on a push. Then choose the next
+Owner: accept task 1.8 or give corrections, and decide on a push. Then choose the next
 task. Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum
 residuals, and the accepted trace limitations of 1.3.
 

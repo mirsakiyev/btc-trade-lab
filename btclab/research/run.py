@@ -10,9 +10,10 @@ from typing import NamedTuple
 
 from btclab.ledger import Account, Fill, Funding, OrderRejection
 from btclab.ledger.money import ARITHMETIC, ZERO, positive, posting
+from btclab.pretrade import validate_entry
 
 from .records import (
-    MINUTE, Backfill, Config, ConflictError, GapEnd, GapStart, Quote, ResearchError, Settlement,
+    MINUTE, Backfill, Config, ConflictError, GapEnd, GapStart, Mark, Quote, ResearchError, Settlement,
     Signal, Trace, Trade, millis, require, text,
 )
 from .recovery import check_range, recover, validate
@@ -106,7 +107,7 @@ class ResearchRun:
 
 
 def _record(record):
-    kinds = (Signal, Quote, Trade, Settlement, GapStart, GapEnd, Backfill)
+    kinds = (Signal, Quote, Mark, Trade, Settlement, GapStart, GapEnd, Backfill)
     require(any(type(record) is kind for kind in kinds), "unsupported record")
     return replace(record)
 
@@ -123,7 +124,7 @@ class _State:
         self.exposed_in_gap = self.waiting_for_repair = False
         self.coverage = self.pending_repair = self.pending_at_gap = None
         self.second_start = self.pending_gap = None
-        self.signal = self.levels = self.pending = None
+        self.signal = self.levels = self.approval = self.pending = None
         self.create = self.attempt = self.entry = self.exit_window = None
 
     def stage(self):
@@ -183,6 +184,8 @@ class _State:
             raise ConflictError("competing minute bars")
 
     def receive(self, r):
+        if type(r) is Mark:
+            require(self.cfg.pretrade is not None, "mark requires PreTrade")
         if not self.remember(r):
             return False
         if type(r) is Backfill:
@@ -199,7 +202,7 @@ class _State:
         if type(r) is Signal:
             self.remember_bar(r.bar)
             self.decide(r)
-        elif type(r) is Quote:
+        elif type(r) is Quote or type(r) is Mark:
             if self.start is None or (self.end is not None and r.event_time >= self.end):
                 self.update_quote(r)
             elif self.end is None and r.event_time == self.clock:
@@ -229,9 +232,10 @@ class _State:
         return True
 
     def update_quote(self, q):
-        old = self.quotes.get(q.side)
+        key = "mark" if type(q) is Mark else q.side
+        old = self.quotes.get(key)
         if old is None or old.event_time <= q.event_time:
-            self.quotes[q.side] = q
+            self.quotes[key] = q
 
     def move(self, at, seal=False):
         if self.clock is not None:
@@ -312,6 +316,8 @@ class _State:
             self.log("DECISION", side="long" if self.long else "short",
                      stop=self.levels and self.levels.stop, target=self.levels and self.levels.target, **info)
             reason = self.reject(b.close)
+            if not reason and c.pretrade:
+                reason = self.pretrade(b.close, "close", b.source_id)
             if reason:
                 event = OrderRejection(self.run_id + ":entry", reason)
                 self.account.apply(event)
@@ -330,7 +336,7 @@ class _State:
             return "NO_LEVELS"
         if c.entry_order != "market" or levels.target_order != "market" or c.trigger_basis != "last":
             return "UNSUPPORTED"
-        if c.quantity < c.minimum_quantity or c.quantity % c.quantity_step:
+        if not c.pretrade and (c.quantity < c.minimum_quantity or c.quantity % c.quantity_step):
             return "QUANTITY"
         if any(p % c.tick for p in (levels.stop, levels.target) if p is not None):
             return "TICK"
@@ -339,10 +345,65 @@ class _State:
 
     def touch(self, price):
         stop, target = self.levels.stop, self.levels.target
-        if (price <= stop if self.long else price >= stop):
+        if stop is not None and (price <= stop if self.long else price >= stop):
             return "STOP"
         if target is not None and (price >= target if self.long else price <= target):
             return "TARGET"
+
+    @property
+    def quantity(self):
+        return self.approval.quantity if self.approval else self.cfg.quantity
+
+    def pretrade(self, price, basis, price_id):
+        c, option, frozen = self.cfg, self.cfg.pretrade, self.approval
+        side = "long" if self.long else "short"
+        funds, requested = self.account.cash, self.quantity
+        mark = self.quotes.get("mark")
+        decision = sizing = None
+        if mark is None:
+            result = "NO_MARK"
+        elif self.clock - mark.event_time > c.quote_age_ms:
+            result = "STALE_MARK"
+        else:
+            # Sizing counts the exit fee at the stop. A repair charges it at the rounded estimate.
+            allowance, fee = c.gap_allowance, c.taker_fee_rate
+            remainder = allowance % c.tick
+            if remainder:
+                allowance += c.tick - remainder
+            slippage = allowance * (1 - fee if self.long else 1 + fee)
+            decision = validate_entry(
+                side=side, entry=price, quantity=requested, stop=self.levels.stop,
+                equity=funds, available=funds, mark=mark.price, leverage=1,
+                entry_fee_rate=fee, exit_fee_rate=fee, slippage=slippage,
+                preset=option.preset, risk_percent=option.risk_percent,
+                maintenance_rate=option.maintenance_rate, tick=c.tick,
+                quantity_step=c.quantity_step, minimum_quantity=c.minimum_quantity,
+            )
+            sizing = decision.sizing
+            if not decision.approved:
+                result = decision.stage.upper()
+            elif frozen and (sizing.quantity != frozen.quantity or sizing.stop != frozen.stop
+                             or sizing.loss_after_costs > frozen.risk_budget):
+                result = "CHANGED"
+            else:
+                result = "APPROVED"
+
+        terms = frozen or sizing
+        self.log("PRETRADE", check="ELIGIBILITY" if frozen else "DECISION", result=result,
+                 signal_id=self.signal, order_id=self.run_id + ":entry", side=side,
+                 price=price, basis=basis, price_id=price_id, mark=mark and mark.price,
+                 mark_id=mark and mark.source_id, mark_time=mark and mark.event_time,
+                 funds=funds, requested=requested, quantity=sizing and sizing.quantity,
+                 stop=terms.stop if terms else self.levels.stop, stop_source=terms and terms.stop_source,
+                 target=self.levels.target, risk_budget=terms and terms.risk_budget,
+                 loss=sizing and sizing.loss_after_costs, adjustments=sizing.adjustments if sizing else (),
+                 stage=decision and decision.stage, reasons=decision.reasons if decision else (),
+                 message=decision and decision.message)
+        if result != "APPROVED":
+            return result
+        if not frozen:
+            self.approval = sizing
+            self.levels = replace(self.levels, stop=sizing.stop)
 
     def miss(self, reason, q=None):
         self.log("MISSED", signal_id=self.signal, order_id=self.run_id + ":entry",
@@ -367,16 +428,20 @@ class _State:
             self.blocked_exit((self.clock, self.clock + 1), reason=self.pending.reason,
                               trade_id=self.pending.trade_id, quote_id=q.source_id)
             return
-        if q.size < c.quantity:
+        if q.size < self.quantity:
             if opening:
                 self.miss("SIZE", q)
             else:
                 self.unresolved("SIZE", quote_id=q.source_id)
             return
         if opening:
-            cost = q.price * c.quantity
             if self.touch(q.price):
                 return self.miss("LEVELS", q)
+            if c.pretrade:
+                reason = self.pretrade(q.price, q.side, q.source_id)
+                if reason:
+                    return self.miss(reason, q)
+            cost = q.price * self.quantity
             if cost + posting(cost * c.taker_fee_rate) > self.account.cash:
                 return self.miss("CASH", q)
         trigger = {} if opening else dict(trade_id=self.pending.trade_id,
@@ -388,7 +453,7 @@ class _State:
         event_id = self.run_id + (":entry" if opening else ":exit")
         side = "buy" if self.long == opening else "sell"
         before = a.fees
-        a.apply(Fill(event_id, side, c.quantity, price, c.taker_fee_rate, "taker",
+        a.apply(Fill(event_id, side, self.quantity, price, c.taker_fee_rate, "taker",
                      "open" if opening else "reduce"))
         if opening:
             self.entry = self.clock
@@ -397,7 +462,7 @@ class _State:
         estimate = "bar_id" in source
         self.log("FILL", signal_id=self.signal, order_id=event_id, event_id=event_id,
                  evidence="RECONSTRUCTED_ESTIMATE" if estimate else "QUOTE_BASED",
-                 model="candle" if estimate else "quote", side=side, quantity=c.quantity,
+                 model="candle" if estimate else "quote", side=side, quantity=self.quantity,
                  reference=reference, adjustment=adjustment, price=price,
                  rounding=price - (reference + adjustment), fee_rate=c.taker_fee_rate,
                  fee=a.fees - before, cash=a.cash, posted_at=self.clock, **source)
