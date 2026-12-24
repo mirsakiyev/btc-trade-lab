@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-23 (task 1.8)_
+_Last updated: 2026-12-24 (task 1.9)_
 
 ## Completed
 
@@ -138,15 +138,37 @@ _Last updated: 2026-12-23 (task 1.8)_
     had changed. A second fresh review of the corrected version found no wrong booking but also
     ended with FAIL: the order of two error messages in the default path, and ten more wrong
     variants that the tests missed. Both allowed correction runs are used. Claude rechecked every
-    finding; there was no third review.
+    finding.
+  - A third fresh Critical review of `bdad340`, authorized by the owner, ended with PASS on
+    2026-12-24. It confirmed the corrections and named one minor limit, now documented. Both earlier
+    FAIL verdicts stand as recorded.
   - 357 tests pass in a clean copy: 76 ledger, 226 research, 30 sizing, 15 margin and 10
     pre-trade. Full discovery keeps the same 602 experimental failure entries.
+  - The owner accepted it on 2026-12-24 within the offline, fully collateralized 1x scope, including
+    all documented limitations.
+  - Published on `main` as `bdad340`.
+- Task 1.9: margin monitoring of the open position in the offline research replay
+  (`btclab/research/run.py` and `recovery.py`, tests in `tests/research/test_open_margin.py` and
+  `tests/research/test_open_margin_journal.py`). The spec, results and limits are in
+  `docs/open-position-margin-1.9.md`.
+  - With the `PreTrade` option, a run checks the isolated margin of its position from the entry fill
+    until it is flat. A zero or negative buffer is recorded once and freezes the run as `UNRESOLVED`.
+    Nothing is liquidated or closed. Without the option nothing changes.
+  - It also closes task 1.8 with a permanent test that a mark beyond the stop never triggers it.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first two fresh Critical
+    reviews ended with FAIL. Both allowed corrections were used, and the owner authorized a third one
+    and another fresh review, which ended with PASS on 2026-12-24. Both FAIL verdicts stand as
+    recorded.
+  - The final review named eight more wrong variants that the tests do not notice. The engine handles
+    all eight cases correctly, but tests for them are missing.
+  - 410 tests pass in a clean copy: 76 ledger, 279 research, 30 sizing, 15 margin and 10 pre-trade.
+    Full discovery keeps the same 602 experimental failure entries.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.8 is committed locally and waits for the owner's acceptance.
+None. Task 1.9 is committed locally and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -155,8 +177,8 @@ None. Task 1.8 is committed locally and waits for the owner's acceptance.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.7; not 1.8) as a fast-forward to
-  `origin/main`. The 1.7 authorization was used on 2026-12-23 for `b230e3a` and has expired,
+  has been granted per task only (0.1, then 1.1 to 1.8; not 1.9) as a fast-forward to
+  `origin/main`. The 1.8 authorization was used on 2026-12-24 for `bdad340` and has expired,
   like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -201,13 +223,35 @@ None. Task 1.8 is committed locally and waits for the owner's acceptance.
   one check at the candle close and one at the executable price; the approved quantity, risk
   budget, stop, target and timing are frozen; never resize, move the stop or wait for a better
   quote; a separate fresh mark at both checks. It is optional, and the defaults stay unchanged.
-- Pre-trade validation in the replay (1.8), chosen in the specification and waiting for the
-  owner's acceptance: one mark may serve both checks while it is fresh; the mark must stand before
+- Pre-trade validation in the replay (1.8), chosen in the specification and accepted by the owner
+  on 2026-12-24: one mark may serve both checks while it is fresh; the mark must stand before
   the signal in the stream; both checks count the gap allowance as an estimate at the stop would
   book it, in whole ticks and with the exit fee; a refused decision is an `OrderRejection`, a
   failed recheck only `MISSED`; there is no setting for a funding allowance, a minimum notional or
   an allocation; a `Levels` without a stop can be built, but `Config` refuses it without the option.
-- Not approved by the 0.1 or 1.1 to 1.8 authorizations: changes to the PRD's funding
+- Margin monitoring (1.9), required by the owner: from the entry fill until flat, check each
+  eligible mark and each posted funding change with `margin_state`, the actual fill price and
+  quantity, and the funding posted for this position. A zero or negative buffer is recorded once
+  and freezes the run as `UNRESOLVED`: position, protection, pending exit and postings stay, and
+  no later quote closes it. No liquidation fill, fee or cash movement. If the order of competing
+  events is unknown and could change the outcome, the run is `UNRESOLVED`.
+- Margin monitoring (1.9), chosen in the specification and waiting for the owner's acceptance:
+  - one check and one `MARGIN` record per closing millisecond, also when it passes. It comes after a
+    repair outcome and the entry, and before an exit. `conclude` adds a second one if it releases
+    payments;
+  - the run freezes if any possible order within the millisecond reaches zero. Payments held for a
+    repair or for `conclude` count by effective time, debits first if equal; all others in any order.
+    In the millisecond of the entry only the newest mark counts;
+  - a payment effective in the millisecond of a due exit can prevent that exit by a breach, and then
+    posts. Otherwise the exit fills and excludes it, as before;
+  - the payments of the breaching millisecond still post, except one that waits for a repair. The
+    breach counts as a first possible exit for later funding;
+  - a mark dated at or after the gap end is checked before the repair, so a breach also freezes a run
+    whose repair would have shown an exit;
+  - a payment that a repair posts before its estimated exit is `NO_MARK`;
+  - an account that is already `UNRESOLVED` is still checked. Nothing is checked after the position is
+    flat.
+- Not approved by the 0.1 or 1.1 to 1.9 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -254,8 +298,14 @@ settings are catalog-listed but unconfirmed until first use.
 - Pre-trade validation in the replay, details in `docs/replay-pre-trade-1.8.md` under Limits: an
   entry whose size was cut by the risk budget, or whose stop was derived, fills only at the
   candle close or better, apart from rounding to whole steps and ticks. A short that uses all
-  funds fails even at a better bid. Later funding is outside the planned budget, and marks are not
-  used after the entry. No test in the repository covers that a mark never triggers an exit.
+  funds fails even at a better bid. Later funding is outside the planned budget. The rounding of
+  postings alone can exceed that budget by up to 0.000000015 USDT, and actual losses can exceed it
+  further. With an extremely fine tick, such as 2^-30, a repair price can need more than 34 digits;
+  the run then stays `UNRESOLVED` with position and protection intact.
+- Margin monitoring, details in `docs/open-position-margin-1.9.md` under Limits: only received marks
+  are checked. A breach between two marks, inside a gap, or while the mark is missing or too old is
+  not seen until the next eligible mark. A frozen run cannot be resolved manually. The eight variants
+  that the tests do not notice are listed there under Results.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -271,9 +321,10 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.8 or give corrections, and decide on a push. Then choose the next
-task. Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum
-residuals, and the accepted trace limitations of 1.3.
+Owner: accept task 1.9 with its choices (see Decisions) or give corrections, decide on a push, and
+decide whether the next task adds the eight missing tests. Then choose the next task. Open
+candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted
+trace limitations of 1.3.
 
 Leveraged trading stays disabled. Exchange reconciliation, outage detection, milestone 1,
 production and live trading are open. Nothing further is approved.

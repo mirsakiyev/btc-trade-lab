@@ -64,7 +64,9 @@ def recover(s, batch, bars):
                   interval=(bar.start, bar.end), trade_id=s.pending_at_gap.trade_id,
                   order_id=s.pending_at_gap.order_id)
         return
-    if contradicted or s.possible_exit is not None or (s.second_start is not None and not s.account.position):
+    if contradicted or (s.second_start is not None and not s.account.position):
+        return
+    if s.possible_exit is not None and not (s.breached and hit and hit[0].start < s.possible_exit):
         return
     if hit and s.status == "UNRESOLVED":
         bar, reason = hit

@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 from btclab.ledger import Account, Fill, Funding, OrderRejection
 from btclab.ledger.money import ARITHMETIC, ZERO, positive, posting
+from btclab.margin import margin_state
 from btclab.pretrade import validate_entry
 
 from .records import (
@@ -96,13 +97,7 @@ class ResearchRun:
         s = self._state.stage()
         s.move(value, True)
         if call == "conclude" and s.account.position:
-            if s.start is not None and not s.coverage:
-                s.unresolved("UNREPAIRED", (s.start, value if s.end is None else s.end))
-            if s.second_start is not None:
-                s.unresolved("UNREPAIRED", (s.second_start, value))
-            s.waiting_for_repair = False
-            s.release()
-            s.post_due()  # Release can queue a payment effective exactly at conclusion.
+            s.conclude()
         return s, "accepted"
 
 
@@ -118,6 +113,8 @@ class _State:
         self.status, self.clock, self.sealed = "HEALTHY", None, False
         self.seen, self.bars, self.quotes = {}, {}, {}
         self.end_quotes = []
+        self.marks, self.posted, self.breached = [None], [], False
+        self.credits = ZERO  # Posted in this millisecond. They can also post after what conclude releases.
         self.trace, self.settlements, self.deferred, self.kept, self.tied = [], [], [], [], []
         self.start = self.end = self.uncertain = None
         self.possible_exit = self.vetoed_window = None
@@ -155,7 +152,7 @@ class _State:
         exposed = self.exposed_in_gap if reason == "TRADE_OUTSIDE_BAR" else self.account.position
         # OVERLAP is earlier evidence even when a contradiction moves its cutoff.
         latched = self.pending and cutoff >= self.pending.time
-        if exposed and reason != "FUNDING" and (not latched or reason in ("SIZE", "OVERLAP")):
+        if exposed and reason != "FUNDING" and (not latched or reason in ("SIZE", "OVERLAP", "MARGIN")):
             self.doubt(cutoff)
         self.uncertain = cutoff if self.uncertain is None else min(self.uncertain, cutoff)
         self.status = "UNRESOLVED"
@@ -235,13 +232,20 @@ class _State:
         key = "mark" if type(q) is Mark else q.side
         old = self.quotes.get(key)
         if old is None or old.event_time <= q.event_time:
+            if key == "mark":
+                self.marks.append(q)
             self.quotes[key] = q
 
     def move(self, at, seal=False):
         if self.clock is not None:
             require(at > self.clock or at == self.clock and (seal or not self.sealed), "past time")
-            if at > self.clock and not self.sealed:
-                self.finish()
+            if at == self.clock and self.sealed:
+                return
+            if at > self.clock:
+                if not self.sealed:
+                    self.finish()
+                # Keep the opening mark through GapStart and a same-time conclusion.
+                self.marks, self.credits = [self.quotes.get("mark")], ZERO
             # Eligibility also matters for a frozen position with a usable quote.
             while self.status == "HEALTHY" or (self.pending and self.possible_exit is None):
                 due = self.create if self.create is not None else self.attempt
@@ -290,13 +294,95 @@ class _State:
                     self.miss("EXPIRED")
                 else:
                     self.execute(True)
+        breach = None
         if self.pending and self.possible_exit is None and self.clock >= self.pending.eligible_at:
-            self.execute(False)
+            breach = self.execute(False)
+        if self.account.position and not breach:
+            breach = self.margin()
         for t in self.tied:
             self.trade(t)
         self.tied.clear()
         if self.settlements:
             self.post_due()
+        if breach:
+            self.unresolved("MARGIN", mark_id=breach)
+        self.credits = sum((max(ZERO, posting(f.amount)) for _, _, f in self.posted), ZERO)
+        self.posted.clear()
+
+    def conclude(self):
+        if self.start is not None and not self.coverage:
+            self.unresolved("UNREPAIRED", (self.start, self.clock if self.end is None else self.end))
+        if self.second_start is not None:
+            self.unresolved("UNREPAIRED", (self.second_start, self.clock))
+        self.waiting_for_repair = False
+        self.release()
+        self.post_due()  # Release can queue a payment effective exactly at conclusion.
+        if self.posted and (breach := self.margin()):
+            self.unresolved("MARGIN", mark_id=breach)
+        self.posted.clear()
+
+    def margin(self, *, estimate=False, exiting=False):
+        a, option = self.account, self.cfg.pretrade
+        if not option or not a.position or self.breached:
+            return
+        # A reconstructed close precedes all post-gap marks and outstanding payments.
+        marks = [None] if estimate else self.marks
+        waiting = [] if estimate else [
+            f for f in self.settlements if self.entry < f.effective_at
+            and (self.possible_exit is None or f.effective_at < self.possible_exit)]
+        # Waiting credits can post last. A debit at the exit time can prevent the fill.
+        payments = [f for _, _, f in self.posted]
+        payments.extend(f for f in waiting if f.amount < 0)
+        if exiting:
+            waiting = [f for f in waiting if f.effective_at != self.clock]
+        report = bool(self.posted or waiting) or len(marks) > 1
+        if not payments and not report:
+            return
+        # A repair may already have posted funding. Start before its first posting.
+        index, total = len(self.trace), a.funding
+        if self.posted:
+            index, total, _ = self.posted[0]
+        total -= self.credits
+        low = total
+        for f in sorted(payments, key=lambda f: (f.effective_at, f.amount)):
+            total += posting(f.amount)
+            low = min(low, total)
+
+        position = dict(side="long" if a.position > 0 else "short",
+                        quantity=abs(a.position), entry=a.average_entry)
+
+        def assess(m, funding):
+            return margin_state(**position, mark=m.price, leverage=1,
+                                maintenance_rate=option.maintenance_rate, settled_funding=funding)
+
+        if self.clock == self.entry:
+            marks = marks[-1:]
+        mark = marks[-1]
+        result = "STALE_MARK" if mark else "NO_MARK"
+        state = worst = None
+        for m in marks:
+            if m and self.clock - m.event_time <= self.cfg.quote_age_ms:
+                state = assess(m, low)
+                if state.liquidation and (not worst or state.buffer < worst.buffer):
+                    worst, mark = state, m
+        if worst:
+            self.breached = True
+            result, state, total = "BREACH", worst, low
+        elif not report:
+            return
+        else:
+            total = sum((posting(f.amount) for f in waiting), a.funding)
+            if state:
+                result = "SAFE"
+                if total != low:
+                    state = assess(mark, total)
+        data = dict(result=result, **position, mark=mark and mark.price, mark_id=mark and mark.source_id,
+                    mark_time=mark and mark.event_time, funding=total,
+                    equity=state and state.isolated_equity, maintenance=state and state.maintenance_margin,
+                    buffer=state and state.buffer)
+        self.trace.insert(index, Trace(self.clock, "MARGIN", data))
+        if worst:
+            return mark.source_id
 
     def decide(self, r):
         b, c = r.bar, self.cfg
@@ -444,12 +530,17 @@ class _State:
             cost = q.price * self.quantity
             if cost + posting(cost * c.taker_fee_rate) > self.account.cash:
                 return self.miss("CASH", q)
+        elif breach := self.margin(exiting=True):
+            return breach
         trigger = {} if opening else dict(trade_id=self.pending.trade_id,
                                           reason=self.pending.reason, triggered_at=self.pending.time)
         self.fill(opening, q.price, q.price, ZERO, basis=q.side, quote_id=q.source_id, **trigger)
 
     def fill(self, opening, price, reference, adjustment, **source):
         c, a = self.cfg, self.account
+        estimate = "bar_id" in source
+        if estimate:
+            self.margin(estimate=True)
         event_id = self.run_id + (":entry" if opening else ":exit")
         side = "buy" if self.long == opening else "sell"
         before = a.fees
@@ -459,7 +550,6 @@ class _State:
             self.entry = self.clock
         else:
             self.exit_window = source.get("interval", (self.clock, self.clock + 1))
-        estimate = "bar_id" in source
         self.log("FILL", signal_id=self.signal, order_id=event_id, event_id=event_id,
                  evidence="RECONSTRUCTED_ESTIMATE" if estimate else "QUOTE_BASED",
                  model="candle" if estimate else "quote", side=side, quantity=self.quantity,
@@ -546,6 +636,8 @@ class _State:
                      interval=(self.possible_exit, end), **info)
         else:
             event = Funding(self.run_id + ":funding:" + f.source_id, f.amount)
+            if self.cfg.pretrade:
+                self.posted.append((len(self.trace), self.account.funding, f))
             self.account.apply(event)
             self.log("FUNDING", event_id=event.event_id, cash=self.account.cash, **info)
 

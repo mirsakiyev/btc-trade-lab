@@ -1,8 +1,9 @@
 # Task 1.8 — Pre-trade validation in the offline research replay
 
-Status: implemented and verified for the scope below; waits for the owner's acceptance. Both
-independent reviews ended with FAIL, and their findings were then corrected or documented (see
-Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-24 within the offline, fully collateralized 1× scope,
+including all documented limitations. Published on `main` as `bdad340`. The first two independent
+reviews ended with FAIL. Their findings were corrected or documented, and the final review of
+`bdad340` ended with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -225,8 +226,10 @@ Python 3.12.10.
     the same message except for the difference named under Interface;
   - the tests noticed 120 of 121 deliberately wrong variants. In the missed one, a mark at a level of
     an open position acts like a trade. The engine ignores such a mark, and the random streams
-    confirm it, but no test in the repository covers it.
-- **Independent reviews** (fresh sessions, read-only). Both verdicts were FAIL:
+    confirm it, but no test of this task covers it. Task 1.9 added that test
+    (`tests/research/test_open_margin.py`).
+- **Independent reviews before acceptance** (fresh sessions, read-only). Both verdicts were FAIL and
+  stay as recorded:
   - The first found that both checks counted the allowance as given, so an exit estimated at the stop
     could book more than the approved budget (250.224 against 250 with allowance 1 and tick 10). The
     tests also missed five wrong variants, and the message for a missing stop had changed in the
@@ -236,7 +239,20 @@ Python 3.12.10.
     invalid value could still be reported before a missing stop, and ten more wrong variants passed
     the tests. It also named limits that were not documented.
   - Both allowed correction runs are used. The second changed only the order of that check in
-    `Config` and the tests. Claude rechecked every finding; there was no third review.
+    `Config` and the tests. Claude rechecked every finding.
+- **Final independent review** (2026-12-24, a further fresh Critical read-only session authorized by the
+  owner, commit `bdad340` against `b230e3a`): PASS, without a blocking or important finding.
+  - It confirmed the corrections of both earlier reviews. All 15 wrong variants they had named are now
+    noticed by the tests. In 19,231 repairs of its own the booked loss equalled the counted one apart
+    from the rounding of postings.
+  - It named one minor limit that was not documented: a positive estimate with more than 34 digits
+    (see Limits).
+  - Its sandbox could not run the 72 tests that need real files. All 357 tests passed in a clean copy
+    outside the sandbox.
+- **Acceptance**: the owner accepted the task and the five choices of this specification listed in
+  `PROJECT_STATE.md`. One condition was that a newer eligible mark replaces an earlier one; the final
+  review and a separate check with 6,340 random runs confirmed it.
+  The owner's push authorization for `bdad340` was used on 2026-12-24 and has expired.
 
 ## Limits
 
@@ -245,13 +261,18 @@ Python 3.12.10.
   recheck. This follows from the rule that nothing is resized.
 - For the same reason a short that uses all available funds fails even at a better, higher bid: its
   value is then larger than the funds.
-- The stop is not a guaranteed price. A gap through the stop or a worse exit quote can lose more than
-  the budget.
-- Marks are used only by the two checks. The margin of an open position is not followed.
+- The rounding of the three ledger postings alone can bring the booked loss above the planned budget by
+  up to 0.000000015 USDT. Actual losses can exceed it further: the stop is not a guaranteed price, and
+  a gap through the stop or a worse exit quote can lose more than the budget.
+- In this task marks are used only by the two checks. Task 1.9 also follows the margin of the open
+  position (`docs/open-position-margin-1.9.md`).
 - The entry price must lie on a tick. A candle close or an entry quote off the tick is refused
   (`SIZING`), although the default path accepts such a quote. Exit quotes follow the 1.3 rules.
 - An approved stop can lie so close to zero that its estimate after a gap would not be positive. A
   repair that reaches it stays `UNRESOLVED` (`PRICE`), as in 1.3.
+- With an extremely fine tick, such as 2⁻³⁰, a positive estimate can need more than the 34 digits that
+  the ledger accepts. The repair then also stays `UNRESOLVED` (`PRICE`), with position and protection
+  intact.
 - There is no setting for a minimum notional, an allocation or a funding allowance. Later funding
   payments are therefore outside the planned budget.
 - Cash cannot change before the entry, so the budget at eligibility always equals the frozen one. The
