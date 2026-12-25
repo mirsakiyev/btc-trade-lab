@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-25 (task 1.10)_
+_Last updated: 2026-12-25 (task 1.11)_
 
 ## Completed
 
@@ -193,13 +193,29 @@ _Last updated: 2026-12-25 (task 1.10)_
   - 466 tests pass in a clean copy: 76 ledger, 335 research, 30 sizing, 15 margin and 10 pre-trade. Full
     discovery keeps the same 602 experimental failure entries. 43 wrong variants have no test; the engine is
     right in these cases.
+  - The owner accepted it on 2026-12-25 within its documented offline 1x scope, including the implementation
+    decisions and the remaining limitations.
+  - Published on `main` as `c17650a`.
+- Task 1.11: margin monitoring correctness in the offline research replay (`btclab/research/run.py`, tests in
+  `tests/research/test_margin_order.py` and `tests/research/test_margin_order_journal.py`). The spec, results and
+  limits are in `docs/margin-monitoring-1.11.md`.
+  - The accepted mark rules of task 1.10 now apply to every run with `PreTrade`, also without the option
+    `liquidation`: every mark that some order of its millisecond would have made current counts, and marks inside
+    a second gap do not. This corrects the two known defects of task 1.9. Runs without `PreTrade` and runs with
+    `liquidation` are unchanged. There is no new setting.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical inspect review ended with
+    PASS on 2026-12-25, without findings. No correction was needed.
+  - The owner authorized corrected expectations without the option in four tests of
+    `tests/research/test_liquidation.py`. The other 462 earlier tests are unchanged. 477 tests pass in a clean
+    copy: 76 ledger, 346 research, 30 sizing, 15 margin and 10 pre-trade. Full discovery keeps the same 602
+    experimental failure entries. Six more wrong variants have no test; the engine is right in these cases.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.10 is committed locally on top of `2f61634` and waits for the owner's acceptance.
+None. Task 1.11 is committed locally on top of `c17650a` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -208,9 +224,9 @@ None. Task 1.10 is committed locally on top of `2f61634` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.9; not 1.10) as a fast-forward to
-  `origin/main`. The 1.9 authorization was used on 2026-12-24 for `09639d0` and `2f61634` and has
-  expired, like the earlier ones; every future push needs new authorization.
+  has been granted per task only (0.1, then 1.1 to 1.10; not 1.11) as a fast-forward to
+  `origin/main`. The 1.10 authorization covered one push, was used on 2026-12-25 for `c17650a` and
+  has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
   application changes also get a fresh Critical inspect review.
@@ -294,7 +310,7 @@ None. Task 1.10 is committed locally on top of `2f61634` and waits for the owner
   that millisecond, and the position is definitely open. Fill at once, at the bid (long) or ask (short), with a
   full-size quote received before that millisecond and still valid at its close. Never at the mark, never at a
   later quote. Otherwise the freeze of task 1.9 stays. One reduce-only fill, one taker fee, no penalty.
-- Simulated liquidation (1.10), chosen in the specification and waiting for the owner's acceptance:
+- Simulated liquidation (1.10), chosen in the specification and accepted by the owner on 2026-12-25:
   - the switch is a separate field, `Config.liquidation`, so runs with `PreTrade` alone keep freezing;
   - the closing fee counts towards the loss that the isolated collateral must cover, together with every debit
     received in that millisecond that counts for the margin check;
@@ -303,12 +319,17 @@ None. Task 1.10 is committed locally on top of `2f61634` and waits for the owner
     simultaneous quotes differ in price or one is too small;
   - a nonzero payment effective in the liquidating millisecond stays unposted and leaves the flat account
     `UNRESOLVED`, as at an ordinary exit;
-  - only with the option, the margin check also counts marks that another order of the same millisecond would
-    have made current, except those that would have refused the entry. This can freeze a run that would stay
-    healthy without the option;
-  - only with the option, marks inside a second gap are ignored, as the owner required on 2026-12-25;
+  - the margin check also counts marks that another order of the same millisecond would have made current,
+    except those that would have refused the entry. Only with the option at first, since task 1.11 in every
+    `PreTrade` run;
+  - marks inside a second gap are ignored, as the owner required on 2026-12-25. Also since task 1.11 in every
+    `PreTrade` run;
   - the ledger ID of the fill is `<run>:liquidation`.
-- Not approved by the 0.1 or 1.1 to 1.10 authorizations: changes to the PRD's funding
+- Margin monitoring correctness (1.11), required by the owner on 2026-12-25: both corrections apply to every
+  `PreTrade` run and reuse the rules of task 1.10, without a new setting. A mark received in the millisecond of a
+  second gap start may count for that millisecond only. Without liquidation a breach still only freezes the run.
+  Funding eligibility stays by effective time.
+- Not approved by the 0.1 or 1.1 to 1.11 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -364,10 +385,6 @@ settings are catalog-listed but unconfirmed until first use.
   not seen until the next eligible mark. A frozen run cannot be resolved manually. A check with a fresh
   mark raises an error if its lowest funding total is 10^19 USDT or more in size, or, without a breach,
   if the recorded total is.
-- Margin monitoring without the option of task 1.10: two defects of the published task 1.9, found after its
-  acceptance and left for a dedicated follow-up. The order of marks within a millisecond, or of a mark and a gap
-  start, can decide when a run freezes and whether a payment posts. Marks received inside a second gap still
-  count. Details in `docs/open-position-margin-1.9.md` under Limits.
 - Ordinary exits of task 1.3 follow the order of the stream for simultaneous quotes, and for a stop trade in the
   same millisecond as a second gap start. This can decide a fill or a payment, also without `PreTrade`.
 - Simulated liquidation, details in `docs/simulated-liquidation-1.10.md` under Limits: one simple closing rule,
@@ -388,11 +405,9 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.10 with its choices (see Decisions) or give corrections, and decide on a push. A dedicated
-follow-up can correct the two defects of task 1.9 without the option (see Known residuals). Also decide whether a
-later task adds tests for the known gaps (seven for task 1.9, 43 for task 1.10). Then choose the next task. Open
-candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted
-trace limitations of 1.3.
+Owner: accept task 1.11 or give corrections, and decide on a push. Also decide whether a later task adds tests for
+the known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11). Then choose the next task. Open candidates:
+the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations of 1.3.
 
 Leveraged trading stays disabled. Exchange reconciliation, outage detection, milestone 1,
 production and live trading are open. Nothing further is approved.

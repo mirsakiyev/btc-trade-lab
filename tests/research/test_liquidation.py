@@ -312,11 +312,10 @@ class Liquidation(ReplayCase):
             for order in ((near, good), (good, near)):
                 with self.subTest(short=short, first=order[0].source_id):
                     records = [*start(short), q, *order, payment(290, "-.50"), bad_mark(short), credit]
+                    self.check_without_liquidation(records, 310, 290, cash)
                     if order[-1] is good:
-                        self.check_without_liquidation(records, 310, 300, "10000.50" if short else 250)
                         safe = check(short, 280, "SAFE", good, *values)
                     else:
-                        self.check_without_liquidation(records, 310, 290, cash)
                         safe = half_buffer(short, near)
                     r = self.play(records, 310)
                     self.check_frozen(r, short, [safe, breach(short, 290, near)], cash, posted("-.50"),
@@ -327,9 +326,9 @@ class Liquidation(ReplayCase):
                     self.assertEqual(states[-1], states[0])
 
     def test_older_mark_and_debit_received_with_a_newer_mark(self):
-        for short, cash, debited, total, values in (
-            (True, 10000, 9999, 0, (-1, -1, 100, -101)),
-            (False, "249.50", "248.50", "-9750.50", ("-9751.50", "-51.50", "48.50", -100)),
+        for short, cash, total, values in (
+            (True, 10000, 0, (-1, -1, 100, -101)),
+            (False, "249.50", "-9750.50", ("-9751.50", "-51.50", "48.50", -100)),
         ):
             bad = replace(bad_mark(short), event_time=299)
             good, debit = mark(300, 100000, "good"), payment(300, -1)
@@ -339,9 +338,7 @@ class Liquidation(ReplayCase):
             for order in permutations((bad, good, debit)):
                 with self.subTest(short=short, order=[x.source_id for x in order]):
                     records = [*start(short), close_quote(short), *order, later]
-                    first = order.index(bad) < order.index(good)
-                    self.check_without_liquidation(records, 301, 300 if first else 301,
-                                                   cash if first else debited)
+                    self.check_without_liquidation(records, 301, 300, cash)
                     r = self.play(records, 301)
                     self.check_frozen(r, short, [last], cash, excluded=[uncertain(debit, 300)])
                     states.append(snapshot(r))
@@ -359,7 +356,7 @@ class Liquidation(ReplayCase):
                 with self.subTest(short=short, first=order[0].source_id):
                     records = [*start(short), *order, GapEnd("back", C, 2*M), repair,
                                close_quote(short, 120002), later]
-                    self.check_without_liquidation(records, 120003, M if order[0] is bad else 120003, cash)
+                    self.check_without_liquidation(records, 120003, M, cash)
                     r = self.play(records, 120003)
                     self.check_frozen(r, short, [mark_breach(short, bad)], cash)
                     states.append(snapshot(r))
@@ -386,12 +383,15 @@ class Liquidation(ReplayCase):
             good = mark(120020, 100000, "good")
             bad = replace(bad_mark(short, 120020), event_time=120019)
             f = payment(120021, -1)
-            cash, total, unpaid = (9999, -1, 10000) if short else ("248.50", "-9751.50", "249.50")
+            cash, total = (9999, -1) if short else ("248.50", "-9751.50")
             for order in ((good, bad), (bad, good), (bad,)):
                 with self.subTest(short=short, order=[m.source_id for m in order]):
                     records = [*prefix, *order, f]
                     off = self.play(records, 120021, enabled=False)
-                    self.assertEqual(off.cash, D(cash if order[0] is good else unpaid))
+                    self.assertEqual(off.cash, D(cash))
+                    self.assertEqual([t.time for t in rows(off, "MARGIN") if t.data["result"] == "BREACH"], [])
+                    self.assertEqual(off.account.events, (entry(short, qty=".10"), *prior(short)[1], posted(-1)))
+                    self.assertEqual(off.status, "UNRESOLVED")
                     r = self.play(records, 120021)
                     self.check_second_gap(r, short, check(short, 120021, "NO_MARK", None, total), cash)
                     for item in (*order, f):

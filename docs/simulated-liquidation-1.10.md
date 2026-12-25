@@ -1,7 +1,8 @@
 # Task 1.10 — Immediate simulated liquidation
 
-Status: implemented, waiting for the owner's acceptance. The first four independent reviews ended with FAIL, the
-fifth with PASS (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-25 within its documented offline 1× scope, including the implementation
+decisions and the remaining limitations. Published on `main` as `c17650a`. The first four independent reviews ended
+with FAIL, the fifth with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -54,8 +55,8 @@ only those that the order of the stream made current:
 its start is ignored, and no earlier mark stays current. Only the funding rules of Task 1.3 decide then.
 
 A `SAFE` record names the last of several simultaneous marks. In the millisecond of the entry only the newest
-mark counts, as in Task 1.9. Without the option these cases still depend on the order of the stream (see
-Limits).
+mark counts, as in Task 1.9. In this version, these cases still depended on the order of the stream without the
+option. Since Task 1.11 the rules for marks and for a second gap apply to every run with `PreTrade` (see Limits).
 
 ## What is booked
 
@@ -212,6 +213,6 @@ Python 3.12.10.
   late debit can push the total loss above the isolated collateral, and a late credit does not undo the
   liquidation.
 - A frozen run stays frozen, as in Task 1.9.
-- Without the option, runs with `PreTrade` keep the behaviour published with Task 1.9, including two defects that
-  are left for a separate task: the order of marks in the stream, and marks inside a second gap, can decide when
-  a run freezes and whether a payment posts (`docs/open-position-margin-1.9.md`, Limits).
+- Without the option, this version kept the behaviour published with Task 1.9, including two defects: the order of
+  marks in the stream, and marks inside a second gap, could decide when a run froze and whether a payment posted.
+  Task 1.11 corrects both (`docs/margin-monitoring-1.11.md`).

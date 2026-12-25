@@ -201,7 +201,7 @@ class _State:
             self.remember_bar(r.bar)
             self.decide(r)
         elif type(r) is Quote or type(r) is Mark:
-            second_gap_mark = type(r) is Mark and self.cfg.liquidation and self.second_start is not None
+            second_gap_mark = type(r) is Mark and self.second_start is not None
             if second_gap_mark and self.clock > self.second_start:
                 return True
             if self.start is None or (self.end is not None and r.event_time >= self.end):
@@ -209,7 +209,7 @@ class _State:
                     self.possible_mark(r)
                 else:
                     self.update_quote(r)
-            elif self.cfg.liquidation and type(r) is Mark and self.start == self.clock:
+            elif type(r) is Mark and self.start == self.clock:
                 self.possible_mark(r)
             elif self.end is None and r.event_time == self.clock:
                 self.end_quotes.append(r)
@@ -244,7 +244,7 @@ class _State:
             if key == "mark":
                 self.marks.append(q)
             self.quotes[key] = q
-        elif self.cfg.liquidation and key == "mark":
+        elif key == "mark":
             self.possible_mark(q)
 
     def possible_mark(self, m):
@@ -262,11 +262,11 @@ class _State:
                 if not self.sealed:
                     self.finish()
                 # A simultaneous GapEnd can restore a waiting mark after the second GapStart.
-                if self.cfg.liquidation and self.second_start is not None:
+                if self.second_start is not None:
                     self.quotes.pop("mark", None)
                 # Keep possible opening marks through GapStart and a same-time conclusion.
                 current = self.quotes.get("mark")
-                if self.cfg.liquidation and current:
+                if current:
                     self.marks = [m for m in self.marks if m and m.event_time == current.event_time
                                   and m.available_at == current.available_at]
                 else:
@@ -615,11 +615,10 @@ class _State:
                      "open" if opening else "reduce"))
         if opening:
             self.entry = self.clock
-            if c.liquidation:
-                # A mark at or beyond the stop would have prevented this entry.
-                stop = self.levels.stop
-                self.marks = [m for m in self.marks
-                              if m is None or (m.price > stop if self.long else m.price < stop)]
+            # A mark at or beyond the stop would have prevented this entry.
+            stop = self.levels.stop
+            self.marks = [m for m in self.marks
+                          if m is None or (m.price > stop if self.long else m.price < stop)]
         else:
             self.exit_window = source.get("interval", (self.clock, self.clock + 1))
         self.log("FILL", signal_id=self.signal, order_id=event_id, event_id=event_id,

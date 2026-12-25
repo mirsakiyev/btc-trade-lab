@@ -17,7 +17,9 @@ Breach 1).
 - The rules of Tasks 1.3, 1.4 and 1.8 stay in force. Without the option nothing changes.
 - Still synthetic, always 1×, one entry, one position and one gap.
 - Task 1.10 (`docs/simulated-liquidation-1.10.md`) adds a separate option that closes the position after a
-  definite breach. Without it, this document applies unchanged.
+  definite breach.
+- Task 1.11 (`docs/margin-monitoring-1.11.md`) corrects which marks a check covers. Where this document differs,
+  Task 1.11 applies.
 
 Out of scope: a liquidation fill, fee or price, leverage, maintenance tiers, margin-based exits, data
 feeds.
@@ -369,17 +371,17 @@ Python 3.12.10.
 - Only received marks are checked. A breach between two marks, inside a gap or while the mark is
   missing or too old goes unnoticed until the next eligible mark.
 - A mark received after the position is flat is not checked, even if it is dated before the exit.
-- **Two defects found in the reviews of Task 1.10, after the acceptance of this task.** They are not corrected
-  here and are left for a separate task. A possible breach can be missed, found later or found wrongly, and a
-  payment can then post or stay unposted wrongly. The option of Task 1.10 avoids both.
-  1. Order of marks: the order within a millisecond is unknown, but the order of the stream still decides in
-     three cases. Of marks with the same event and receipt times, only the last one counts in later milliseconds.
-     A mark that arrives after a newer one in the same millisecond is ignored. A mark that arrives after a gap
-     start in the same millisecond is ignored at the first gap, but counts at a second one, even if it is older
-     than the current mark.
-  2. Second gap: a second gap stays unresolved for good, but marks received inside it still count. Example: stop
+- **Two defects found in the reviews of Task 1.10, after the acceptance of this task, and corrected in Task 1.11.**
+  In the versions up to `c17650a`, a possible breach could be missed, found later or found wrongly, and a payment
+  could then post or stay unposted wrongly. The option of Task 1.10 avoided both.
+  1. Order of marks: the order within a millisecond is unknown, but the order of the stream decided in three cases.
+     Of marks with the same event and receipt times, only the last one counted in later milliseconds. A mark that
+     arrived after a newer one in the same millisecond was ignored. A mark that arrived after a gap start in the
+     same millisecond was ignored at the first gap, but counted at a second one, even if it was older than the
+     current mark.
+  2. Second gap: a second gap stays unresolved for good, but marks received inside it still counted. Example: stop
      triggered at 120,003, second gap from 120,010, mark 200,000 at 120,020, −1 at 120,021. The breach at 120,020
-     becomes the first possible exit, so the payment is left out: cash 10,000 instead of 9,999.
+     became the first possible exit, so the payment was left out: cash 10,000 instead of 9,999.
 - A payment counts from the millisecond in which it is received or released, not from its effective
   time. Earlier checks are not repeated, and a breach is dated by the millisecond in which the run finds
   it. If a late payment causes it, other payments effective before that millisecond are still judged by
