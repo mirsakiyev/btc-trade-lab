@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-25 (task 1.14)_
+_Last updated: 2026-12-25 (task 1.15)_
 
 ## Completed
 
@@ -264,13 +264,28 @@ _Last updated: 2026-12-25 (task 1.14)_
   - 527 tests pass in a clean copy: 76 ledger, 396 research, 30 sizing, 15 margin and 10 pre-trade. The 507 earlier ones
     are unchanged. Full discovery keeps the same 602 experimental failure entries. 47 wrong variants
     have no test; the engine is right in these cases.
+  - The owner accepted it on 2026-12-25, including its decisions and documented limitations.
+  - Published on `main` as `810127a`.
+- Task 1.15: consumed liquidity in every consecutive run of the offline research replay (`btclab/research/run.py`, tests in
+  `tests/research/test_consumed_liquidity.py` and `tests/research/test_consumed_liquidity_journal.py`). The spec, results
+  and limits are in `docs/consumed-liquidity-1.15.md`.
+  - The liquidity rule of task 1.14 now holds between all fills of a run with `Config.consecutive`, with `reversals` on or
+    off: a quote can serve a fill only if it is dated after the last fill at a quote on its side. Before, two ordinary fills
+    could use the same quote: an exit and the next opposite entry, the exits of two trades, an exit and a later simulated
+    liquidation, and an entry and a later exit on its side. There is no new setting.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical inspect review ended with
+    PASS on 2026-12-25. Its two minor findings, sentences in the documents, were corrected. The code needed no correction.
+  - The owner authorized corrected expectations in two tests of `tests/research/test_reversal.py`. The other 525 earlier
+    tests are unchanged. 533 tests pass in a clean copy: 76 ledger, 402 research, 30 sizing, 15 margin and 10 pre-trade.
+    Full discovery keeps the same 602 experimental failure entries. 30 wrong variants have no test; the engine is right in
+    these cases.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.14 is committed locally on top of `225e44a` and waits for the owner's acceptance.
+None. Task 1.15 is committed locally on top of `810127a` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -279,8 +294,8 @@ None. Task 1.14 is committed locally on top of `225e44a` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.13; not 1.14) as a fast-forward to
-  `origin/main`. The 1.13 authorization covered one push, was used on 2026-12-25 for `225e44a` and
+  has been granted per task only (0.1, then 1.1 to 1.14; not 1.15) as a fast-forward to
+  `origin/main`. The 1.14 authorization covered one push, was used on 2026-12-25 for `810127a` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -413,7 +428,7 @@ None. Task 1.14 is committed locally on top of `225e44a` and waits for the owner
   first, then the opposite entry from the settled cash and the requested quantity, within the original
   `signal_deadline_ms` from the candle end, which never starts again. Separate trades and separate quotes, never both
   positions at once. A failed or expired entry leaves the account flat, is recorded and never tried again.
-- Position reversals (1.14), chosen in the specification and waiting for the owner's acceptance:
+- Position reversals (1.14), chosen in the specification and accepted by the owner on 2026-12-25:
   - the permission is `Config.reversals`, the intent `Signal.reverse`. Without the permission such a signal is refused as
     invalid input;
   - a reversal signal that arrives while flat does not enter, and its candle must have ended after the entry fill;
@@ -421,10 +436,16 @@ None. Task 1.14 is committed locally on top of `225e44a` and waits for the owner
     decision; the order delays follow, as for every signal;
   - two fills never use the same liquidity if one belongs to a reversal or a fill of a reversal lies between them:
     the later one needs a quote dated after the earlier one. An entry then misses, an exit waits, a breach freezes. With
-    both delays 0 the opposite entry therefore always misses. Between other fills the rules of task 1.13 are unchanged;
+    both delays 0 the opposite entry therefore always misses. Since task 1.15 this holds between all fills;
   - nothing that arrives later replaces or cancels the closing order of an accepted reversal, except a freeze of the
     account. The opposite entry follows the usual rules, so a gap before its fill ends it.
-- Not approved by the 0.1 or 1.1 to 1.14 authorizations: changes to the PRD's funding
+- Consumed liquidity (1.15), required by the owner: the rule of task 1.14 holds for every run with `consecutive`, with
+  reversals on or off. A fill uses up its quote completely, whatever size is left. Bid and ask are tracked separately across
+  trades, and a quote must be dated strictly after the last fill at a quote on its side; a later receipt or another ID is not
+  enough, while a newer quote may repeat price and size. Estimated exits use no quote. With only a used quote an entry is
+  `MISSED` (`OLD_QUOTE`), an exit stays pending, and a breach freezes without a liquidation. No new setting, partial fill,
+  remaining size or order book.
+- Not approved by the 0.1 or 1.1 to 1.15 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -487,11 +508,9 @@ settings are catalog-listed but unconfirmed until first use.
   if task 1.3 allows it, so the total loss can exceed the isolated collateral.
 - Consecutive trades, details in `docs/consecutive-trades-1.13.md` under Limits: a payment that arrives after an entry
   never changes the size of that trade, and uncertain evidence about any earlier trade freezes the run for good.
-- Open point from task 1.13, found in task 1.14: after an ordinary exit (stop, target, close request or liquidation) an
-  ordinary opposite signal can still fill at the quote that closed the last position, if that quote is not older than
-  `quote_age_ms`, so more than its size can be sold or bought. An ordinary exit can also use the quote that filled an
-  earlier trade on its side. Task 1.14 excludes this only where a reversal is involved, because ordinary behaviour had to
-  stay unchanged. The owner decides whether a later task extends the rule.
+- Consumed liquidity, details in `docs/consumed-liquidity-1.15.md` under Limits: a large quote serves only one fill, so an
+  entry can be missed or an exit delayed although size was left. A newer quote counts as new liquidity, also if it repeats
+  the old one.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -507,10 +526,9 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.14 with its choices (see Decisions) or give corrections, and decide on a push. Also decide
-whether a later task adds tests for the known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for
-task 1.12, 27 for task 1.13, 47 for task 1.14), and whether the liquidity rule of task 1.14 should also hold between
-ordinary fills (see Known residuals). Then choose the next task. Open candidates: the rest of A8 and A11, quantity and lot
+Owner: accept task 1.15 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
+30 for task 1.15). Then choose the next task. Open candidates: the rest of A8 and A11, quantity and lot
 rules for sub-minimum residuals, and the accepted trace limitations of 1.3.
 
 Leveraged trading stays disabled. Exchange reconciliation, outage detection, milestone 1,

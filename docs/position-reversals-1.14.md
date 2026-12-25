@@ -1,8 +1,8 @@
 # Task 1.14 — Position reversals
 
-Status: implemented, waiting for the owner's acceptance. The first independent review ended with
-FAIL, the second one of the corrected version with PASS (see Results). Project-authored specification; all values are
-synthetic.
+Status: accepted by the owner on 2026-12-25, including its decisions and documented limitations. Published on `main` as
+`810127a`; the authorization for that one push is used and has expired. The first independent review ended with FAIL, the
+second one of the corrected version with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -70,6 +70,9 @@ millisecond of the last fill on its side (bid or ask) that counts:
 It does not matter how much size was left. A used-up quote that is otherwise usable gives an entry `MISSED`
 (`OLD_QUOTE`). A pending exit, of any kind, waits for the next quote. A breach finds no quote for a liquidation and freezes the run.
 Fills estimated from a repair use no quote. Between ordinary fills without a reversal the rules of Task 1.13 are unchanged.
+
+Since Task 1.15 every earlier fill counts for every fill, also without a reversal (`docs/consumed-liquidity-1.15.md`). This
+document describes the version of Task 1.14.
 
 **Journal.** The file format is unchanged. The engine version changes, so earlier run files are refused.
 
@@ -163,8 +166,8 @@ Python 3.12.10.
 ## Limits
 
 - Between ordinary fills without a reversal the rules of Task 1.13 stay: an ordinary opposite signal can still fill at the
-  quote that closed the last position, if it is not older than `quote_age_ms`, so more than its size can be traded.
-  Ordinary behaviour had to stay unchanged; the owner decides whether a later task extends the liquidity rule.
+  quote that closed the last position, if it is not older than `quote_age_ms`, so more than its size can be traded. The
+  same holds for later ordinary exits and simulated liquidations. Task 1.15 corrects this.
 - A quote dated after a fill counts as new liquidity, also if it repeats the price and size of the old one.
 - The opposite entry is not checked in advance. If it can never succeed, for example without levels for its side, the
   position is closed all the same.

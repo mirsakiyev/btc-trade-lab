@@ -170,6 +170,8 @@ Python 3.12.10.
 
 ## Limits
 
+- In the version of this task two fills on the same quote side could use the same quote. Task 1.15 corrects this
+  (`docs/consumed-liquidity-1.15.md`).
 - Equity is what has been posted. A payment that arrives after an entry changes cash, but never the size of that trade. A
   late debit can bring the cash below the value of the open position; only the isolated margin is checked.
 - Uncertain evidence about any earlier trade, however old, freezes the run for good.

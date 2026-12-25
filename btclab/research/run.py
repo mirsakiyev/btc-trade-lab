@@ -139,7 +139,7 @@ class _State:
         self.second_start = self.pending_gap = None
         self.signal = self.levels = self.approval = self.pending = None
         self.reversal = None
-        self.last_fills, self.fills_at_reversal = {}, {}
+        self.last_fills = {}
         self.create = self.attempt = self.entry = self.exit_window = None
         self.closed, self.number, self.funding = [], 0, ZERO
         self.attempt_id = run_id
@@ -664,9 +664,8 @@ class _State:
         self.log("MISSED", signal_id=self.signal, order_id=self.order_id("entry"),
                  reason=reason, quote_id=q.source_id if q else None, interval=(self.decision, self.expiry))
 
-    def used_quote(self, q, reversal=False):
-        fills = self.last_fills if reversal else self.fills_at_reversal
-        return q.side in fills and q.event_time <= fills[q.side]
+    def used_quote(self, q):
+        return q.side in self.last_fills and q.event_time <= self.last_fills[q.side]
 
     def execute(self, opening):
         c = self.cfg
@@ -683,8 +682,7 @@ class _State:
             if opening:
                 self.miss("NO_QUOTE" if q is None else "WITHDRAWN" if q.price is None else "STALE", q)
             return
-        reversal = self.seen[self.signal].reverse if opening else self.pending.reason == "REVERSAL"
-        if self.used_quote(q, reversal):
+        if self.used_quote(q):
             if opening:
                 self.miss("OLD_QUOTE", q)
             return
@@ -712,10 +710,9 @@ class _State:
             return breach
         trigger = {} if opening else dict(**self.pending.source(),
                                           reason=self.pending.reason, triggered_at=self.pending.time)
-        self.fill(opening, q.price, q.price, ZERO, reversal=reversal, basis=q.side,
-                  quote_id=q.source_id, **trigger)
+        self.fill(opening, q.price, q.price, ZERO, basis=q.side, quote_id=q.source_id, **trigger)
 
-    def fill(self, opening, price, reference, adjustment, *, reversal=False, **source):
+    def fill(self, opening, price, reference, adjustment, **source):
         c, a = self.cfg, self.account
         estimate = "bar_id" in source
         if estimate:
@@ -729,8 +726,6 @@ class _State:
                      "open" if opening else "reduce"))
         if not estimate:
             self.last_fills[source["basis"]] = self.clock
-            if reversal:
-                self.fills_at_reversal = self.last_fills.copy()
         if opening:
             self.entry = self.clock
             # A mark at or beyond the stop would have prevented this entry.

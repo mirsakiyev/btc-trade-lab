@@ -505,13 +505,14 @@ class Reversals(ReplayCase):
                                       quote(120900, 100000, side, name="shared"),
                                       signal(short, 180010, 2*M, "miss", 100000),
                                       signal(not short, 240010, 3*M, "later", 100000),
+                                      quote(240215, 100000, side, name="fresh"),
                                       CloseRequest("last", C, 240300, 240300),
                                       quote(240600, 100000, other, event=120509, name="before"),
                                       quote(240700, 100000, other, event=120511, name="after")],
                               240700, cfg=cfg)
                 self.assertEqual(fields(r, "FILL", "posted_at", "quote_id"), [
                     (220, "q"), (60210, "close"), (60420, "next"), (120300, "out"),
-                    (120510, "in"), (120900, "shared"), (240220, "shared"), (240700, "after")])
+                    (120510, "in"), (120900, "shared"), (240220, "fresh"), (240700, "after")])
                 self.assertEqual(fields(r, "MISSED", "signal_id", "reason", "quote_id"),
                                  [("miss", "OLD_QUOTE", "in")])
                 self.assertEqual((r.cash, r.position, r.pending_exit, r.status), (10000, 0, None, "HEALTHY"))
@@ -553,8 +554,11 @@ class Reversals(ReplayCase):
                            quote(60005, price, side, ".0503", name="shared"),
                            signal(not short, 60010, 0, "ordinary", price)]
                 r = self.play(short, records, 60220)
-                self.reversed_state(r, short)
-                self.assertEqual(fields(r, "FILL", "quote_id"), [("q",), ("shared",), ("shared",)])
+                # Task 1.15 also consumes the quote for ordinary fills.
+                self.state(r, fills(short)[:2], 10060)
+                self.assertEqual(fields(r, "FILL", "quote_id"), [("q",), ("shared",)])
+                self.assertEqual(fields(r, "MISSED", "signal_id", "reason", "quote_id"),
+                                 [("ordinary", "OLD_QUOTE", "shared")])
                 control = self.play(short, records, 60220, cfg=replace(config(short), reversals=False))
                 self.assertEqual(repr(snapshot(r)), repr(snapshot(control)))
 
