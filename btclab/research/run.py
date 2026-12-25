@@ -15,8 +15,8 @@ from btclab.margin import margin_state
 from btclab.pretrade import validate_entry
 
 from .records import (
-    MINUTE, Backfill, Config, ConflictError, GapEnd, GapStart, Mark, Quote, ResearchError, Settlement,
-    Signal, Trace, Trade, millis, require, text,
+    MINUTE, Backfill, CloseRequest, Config, ConflictError, GapEnd, GapStart, Mark, Quote,
+    ResearchError, Settlement, Signal, Trace, Trade, millis, require, text,
 )
 from .recovery import check_range, recover, validate
 
@@ -24,14 +24,18 @@ from .recovery import check_range, recover, validate
 class _PendingExit(NamedTuple):
     time: int
     reason: str
-    trade_id: str
+    source_id: str
     order_id: str
     event_time: int
     eligible_at: int
 
+    def source(self):
+        key = "request_id" if self.reason == "STRATEGY" else "trade_id"
+        return {key: self.source_id}
+
     def trace(self):
-        data = self._asdict()
-        del data["time"]
+        data = dict(reason=self.reason, **self.source(), order_id=self.order_id,
+                    event_time=self.event_time, eligible_at=self.eligible_at)
         return Trace(self.time, "TRIGGER", MappingProxyType(data))
 
 
@@ -103,7 +107,7 @@ class ResearchRun:
 
 
 def _record(record):
-    kinds = (Signal, Quote, Mark, Trade, Settlement, GapStart, GapEnd, Backfill)
+    kinds = (Signal, CloseRequest, Quote, Mark, Trade, Settlement, GapStart, GapEnd, Backfill)
     require(any(type(record) is kind for kind in kinds), "unsupported record")
     return replace(record)
 
@@ -200,6 +204,21 @@ class _State:
         if type(r) is Signal:
             self.remember_bar(r.bar)
             self.decide(r)
+        elif type(r) is CloseRequest:
+            if not self.account.position:
+                reason = "FLAT"
+            elif self.status != "HEALTHY":
+                reason = self.status
+            elif r.decided_at <= self.entry:
+                reason = "BEFORE_ENTRY"
+            elif self.clock > r.decided_at + self.cfg.signal_deadline_ms:
+                reason = "LATE"
+            elif self.pending:
+                reason = "EXIT_PENDING"
+            else:
+                self.latch(r, "STRATEGY")
+                return True
+            self.log("SKIPPED", request_id=r.source_id, reason=reason, decided_at=r.decided_at)
         elif type(r) is Quote or type(r) is Mark:
             second_gap_mark = type(r) is Mark and self.second_start is not None
             if second_gap_mark and self.clock > self.second_start:
@@ -577,7 +596,7 @@ class _State:
             return
         if not opening and self.status == "UNRESOLVED":
             self.blocked_exit((self.clock, self.clock + 1), reason=self.pending.reason,
-                              trade_id=self.pending.trade_id, quote_id=q.source_id)
+                              **self.pending.source(), quote_id=q.source_id)
             return
         if q.size < self.quantity:
             if opening:
@@ -597,7 +616,7 @@ class _State:
                 return self.miss("CASH", q)
         elif breach := self.margin(exiting=True):
             return breach
-        trigger = {} if opening else dict(trade_id=self.pending.trade_id,
+        trigger = {} if opening else dict(**self.pending.source(),
                                           reason=self.pending.reason, triggered_at=self.pending.time)
         self.fill(opening, q.price, q.price, ZERO, basis=q.side, quote_id=q.source_id, **trigger)
 
@@ -640,10 +659,11 @@ class _State:
         elif self.account.position and self.possible_exit is None:
             self.latch(t, reason)
 
-    def latch(self, t, reason):
+    def latch(self, r, reason):
         if not self.pending:
-            self.pending = _PendingExit(self.clock, reason, t.source_id, self.run_id + ":exit",
-                                        t.event_time, self.clock + self.cfg.order_delay_ms)
+            event_time = r.decided_at if type(r) is CloseRequest else r.event_time
+            self.pending = _PendingExit(self.clock, reason, r.source_id, self.run_id + ":exit",
+                                        event_time, self.clock + self.cfg.order_delay_ms)
             self.trace.append(self.pending.trace())
 
     def gap(self, r):

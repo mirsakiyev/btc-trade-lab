@@ -167,6 +167,17 @@ class Signal(_Source):
 
 
 @dataclass(frozen=True)
+class CloseRequest(_Source):
+    decided_at: int
+    available_at: int = field(compare=False)
+
+    def __post_init__(self):
+        super().__post_init__()
+        millis(self.decided_at, self.available_at)
+        require(self.decided_at <= self.available_at, "early close request")
+
+
+@dataclass(frozen=True)
 class Quote(_Source):
     side: str
     event_time: int

@@ -16,8 +16,8 @@ from btclab.ledger.journal import _event_row, _stored
 from btclab.ledger.money import ARITHMETIC
 
 from .records import (
-    Backfill, Config, ConflictError, GapEnd, GapStart, Levels, Mark, MinuteBar, PreTrade, Quote,
-    ResearchError, Settlement, Signal, Trade, millis, require,
+    Backfill, CloseRequest, Config, ConflictError, GapEnd, GapStart, Levels, Mark, MinuteBar,
+    PreTrade, Quote, ResearchError, Settlement, Signal, Trade, millis, require,
 )
 from .run import ResearchRun, _record
 
@@ -66,7 +66,7 @@ _SCHEMA = (
         pending_reason TEXT, eligible_at INTEGER, digest TEXT NOT NULL
     ) STRICT""",
 )
-_INPUTS = {t.__name__: t for t in (Config, Levels, PreTrade, MinuteBar, Signal, Quote, Mark,
+_INPUTS = {t.__name__: t for t in (Config, Levels, PreTrade, MinuteBar, Signal, CloseRequest, Quote, Mark,
                                     Trade, Settlement, GapStart, GapEnd, Backfill)}
 
 

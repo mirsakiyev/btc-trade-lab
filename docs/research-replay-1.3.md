@@ -19,6 +19,8 @@ unresolved. A simulated fill is always labelled with its evidence.
   adds `btclab.pretrade` for its optional entry check (`docs/replay-pre-trade-1.8.md`), and
   Task 1.9 adds `btclab.margin` to monitor the position opened with it
   (`docs/open-position-margin-1.9.md`). Without that option the rules below apply unchanged.
+  Task 1.12 adds a record with which a strategy requests a market exit
+  (`docs/strategy-exits-1.12.md`).
   Never import `btclab.replay` or `tests.replay`. The `Account` is the only
   place where cash, fees, funding and position change.
 - One run = one instrument, one fully collateralized 10,000 USDT account, at

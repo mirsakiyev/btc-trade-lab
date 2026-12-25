@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-25 (task 1.11)_
+_Last updated: 2026-12-25 (task 1.12)_
 
 ## Completed
 
@@ -209,13 +209,27 @@ _Last updated: 2026-12-25 (task 1.11)_
     `tests/research/test_liquidation.py`. The other 462 earlier tests are unchanged. 477 tests pass in a clean
     copy: 76 ledger, 346 research, 30 sizing, 15 margin and 10 pre-trade. Full discovery keeps the same 602
     experimental failure entries. Six more wrong variants have no test; the engine is right in these cases.
+  - The owner accepted it on 2026-12-25, including its documented limitations and the remaining test gaps.
+  - Published on `main` as `ec408f2`.
+- Task 1.12: strategy-driven market exits in the offline research replay (`btclab/research/`, tests in
+  `tests/research/test_strategy_exit.py` and `tests/research/test_strategy_exit_journal.py`). The spec, results and
+  limits are in `docs/strategy-exits-1.12.md`.
+  - A strategy can send a `CloseRequest` to close its whole open position at market. An accepted request becomes the
+    pending exit, so the order delay and the rules for quotes, gaps, margin, funding and recovery are those of a stop
+    or target exit. A request that does not apply is recorded as `SKIPPED` and never tried again. There is no new
+    setting, and runs without a request are unchanged.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical inspect review ended with
+    PASS on 2026-12-25. Its one minor finding, a sentence in the spec, was corrected. The code needed no correction.
+  - 491 tests pass in a clean copy: 76 ledger, 360 research, 30 sizing, 15 margin and 10 pre-trade. The 477 earlier
+    ones are unchanged. Full discovery keeps the same 602 experimental failure entries. 14 wrong variants have no
+    test; the engine is right in these cases.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.11 is committed locally on top of `c17650a` and waits for the owner's acceptance.
+None. Task 1.12 is committed locally on top of `ec408f2` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -224,8 +238,8 @@ None. Task 1.11 is committed locally on top of `c17650a` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.10; not 1.11) as a fast-forward to
-  `origin/main`. The 1.10 authorization covered one push, was used on 2026-12-25 for `c17650a` and
+  has been granted per task only (0.1, then 1.1 to 1.11; not 1.12) as a fast-forward to
+  `origin/main`. The 1.11 authorization covered one push, was used on 2026-12-25 for `ec408f2` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -329,7 +343,19 @@ None. Task 1.11 is committed locally on top of `c17650a` and waits for the owner
   `PreTrade` run and reuse the rules of task 1.10, without a new setting. A mark received in the millisecond of a
   second gap start may count for that millisecond only. Without liquidation a breach still only freezes the run.
   Funding eligibility stays by effective time.
-- Not approved by the 0.1 or 1.1 to 1.11 authorizations: changes to the PRD's funding
+- Strategy exits (1.12), required by the owner: an explicit request with a stable ID, contract, decision time and
+  availability time closes the whole position at market. Only a timely request for a healthy position opened before the
+  decision is accepted; others are recorded and never queued. The order delay applies once from the availability. The
+  first accepted exit keeps its timing and is never replaced. No reversal, partial fill or new setting.
+- Strategy exits (1.12), chosen in the specification and waiting for the owner's acceptance:
+  - timely means within the existing `signal_deadline_ms`;
+  - a request decided in the millisecond of the entry fill is skipped, because the order is unknown;
+  - a request received during a gap or its recovery is skipped. One received after a quiet repair is accepted, also if
+    it was decided during the gap;
+  - with `liquidation`, a breach while the request is pending, or in the millisecond of its receipt, freezes the run,
+    because an exit is pending (rule of task 1.10);
+  - the request names no side or quantity, and its trace records use `request_id` and the reason `STRATEGY`.
+- Not approved by the 0.1 or 1.1 to 1.12 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -405,9 +431,10 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.11 or give corrections, and decide on a push. Also decide whether a later task adds tests for
-the known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11). Then choose the next task. Open candidates:
-the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations of 1.3.
+Owner: accept task 1.12 with its choices (see Decisions) or give corrections, and decide on a push. Also decide
+whether a later task adds tests for the known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for
+task 1.12). Then choose the next task. Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum
+residuals, and the accepted trace limitations of 1.3.
 
 Leveraged trading stays disabled. Exchange reconciliation, outage detection, milestone 1,
 production and live trading are open. Nothing further is approved.

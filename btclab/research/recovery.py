@@ -61,7 +61,7 @@ def recover(s, batch, bars):
             bar, reason = hit
             level = s.levels.stop if reason == "STOP" else s.levels.target
             s.log("CROSSING_OBSERVED", reason=reason, level=level, bar_id=bar.source_id,
-                  interval=(bar.start, bar.end), trade_id=s.pending_at_gap.trade_id,
+                  interval=(bar.start, bar.end), **s.pending_at_gap.source(),
                   order_id=s.pending_at_gap.order_id)
         return
     if contradicted or (s.second_start is not None and not s.account.position):

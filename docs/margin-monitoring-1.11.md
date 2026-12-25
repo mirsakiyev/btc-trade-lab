@@ -1,7 +1,8 @@
 # Task 1.11 — Margin monitoring correctness
 
-Status: implemented, waiting for the owner's acceptance. The independent review ended with PASS (see Results).
-Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-25, including its documented limitations and the remaining test gaps. Published
+on `main` as `ec408f2`. The independent review ended with PASS (see Results). Project-authored specification; all values
+are synthetic.
 
 ## Purpose and scope
 
