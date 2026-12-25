@@ -91,10 +91,13 @@ class Config:
     trigger_basis: str = "last"
     pretrade: PreTrade | None = None
     liquidation: bool = False
+    consecutive: bool = False
 
     def __post_init__(self):
         require(type(self.liquidation) is bool, "expected boolean liquidation")
         require(not self.liquidation or self.pretrade is not None, "liquidation requires PreTrade")
+        require(type(self.consecutive) is bool, "expected boolean consecutive")
+        require(not self.consecutive or self.pretrade is not None, "consecutive requires PreTrade")
         if self.pretrade is None:
             for levels in (self.long, self.short):
                 if type(levels) is Levels:

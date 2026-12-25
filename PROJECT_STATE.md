@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-25 (task 1.12)_
+_Last updated: 2026-12-25 (task 1.13)_
 
 ## Completed
 
@@ -223,13 +223,29 @@ _Last updated: 2026-12-25 (task 1.12)_
   - 491 tests pass in a clean copy: 76 ledger, 360 research, 30 sizing, 15 margin and 10 pre-trade. The 477 earlier
     ones are unchanged. Full discovery keeps the same 602 experimental failure entries. 14 wrong variants have no
     test; the engine is right in these cases.
+  - Before the push the owner required one external check with an order delay of 350 ms. It passed on 2026-12-25 on the
+    engine of `7b2565d`: one exit at 101,200, cash 10,060, flat. It is not an automated test, so the 14 test gaps stay.
+  - The owner accepted it on 2026-12-25, including its decisions and documented limitations.
+  - Published on `main` as `7b2565d`.
+- Task 1.13: consecutive trades and compounding in the offline research replay (`btclab/research/`, tests in
+  `tests/research/test_consecutive.py` and `tests/research/test_consecutive_journal.py`). The spec, results and limits
+  are in `docs/consecutive-trades-1.13.md`.
+  - With the new option `Config.consecutive`, which needs `PreTrade`, a run takes one trade after another on one account
+    and ledger, at most one position at a time. Each trade is sized again from the requested quantity and the settled
+    cash. Late payments belong to the trade that was held at their effective time, and the margin of the open trade counts
+    only its own. The option is off by default, and then nothing changes.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical inspect review ended with
+    PASS on 2026-12-25. Its three minor findings, sentences in the spec, were corrected. The code needed no correction.
+  - 507 tests pass in a clean copy: 76 ledger, 376 research, 30 sizing, 15 margin and 10 pre-trade. The 491 earlier
+    ones are unchanged. Full discovery keeps the same 602 experimental failure entries. 27 wrong variants have
+    no test; the engine is right in these cases.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.12 is committed locally on top of `ec408f2` and waits for the owner's acceptance.
+None. Task 1.13 is committed locally on top of `7b2565d` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -238,8 +254,8 @@ None. Task 1.12 is committed locally on top of `ec408f2` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.11; not 1.12) as a fast-forward to
-  `origin/main`. The 1.11 authorization covered one push, was used on 2026-12-25 for `ec408f2` and
+  has been granted per task only (0.1, then 1.1 to 1.12; not 1.13) as a fast-forward to
+  `origin/main`. The 1.12 authorization covered one push, was used on 2026-12-25 for `7b2565d` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -347,7 +363,7 @@ None. Task 1.12 is committed locally on top of `ec408f2` and waits for the owner
   availability time closes the whole position at market. Only a timely request for a healthy position opened before the
   decision is accepted; others are recorded and never queued. The order delay applies once from the availability. The
   first accepted exit keeps its timing and is never replaced. No reversal, partial fill or new setting.
-- Strategy exits (1.12), chosen in the specification and waiting for the owner's acceptance:
+- Strategy exits (1.12), chosen in the specification and accepted by the owner on 2026-12-25:
   - timely means within the existing `signal_deadline_ms`;
   - a request decided in the millisecond of the entry fill is skipped, because the order is unknown;
   - a request received during a gap or its recovery is skipped. One received after a quiet repair is accepted, also if
@@ -355,8 +371,20 @@ None. Task 1.12 is committed locally on top of `ec408f2` and waits for the owner
   - with `liquidation`, a breach while the request is pending, or in the millisecond of its receipt, freezes the run,
     because an exit is pending (rule of task 1.10);
   - the request names no side or quantity, and its trace records use `request_id` and the reason `STRATEGY`.
-- Not approved by the 0.1 or 1.1 to 1.12 authorizations: changes to the PRD's funding
-  budget, source priority, re-entry policy, unresolved-trade handling, or any
+- Consecutive trades (1.13), required by the owner: opt-in; one account, one ledger, one position at a time; a fresh
+  signal counts only if the account is healthy, flat and without a pending order, and skipped signals are never queued;
+  risk from the settled equity, always starting from the requested quantity, with the existing recheck; distinct stable
+  IDs; funding by effective time, without effect on the margin or size of a later trade. No reversal or added entry.
+- Consecutive trades (1.13), chosen in the specification and waiting for the owner's acceptance:
+  - the option needs `PreTrade`;
+  - a candle that an earlier signal already reported gives no second chance, also under another ID;
+  - an attempt and its trade share a number, `<run>:<n>`, and orders and fills are named after it;
+  - a new trade may follow a simulated liquidation;
+  - payments for earlier trades are settled first in the millisecond of their receipt. They count for a recheck in it, and
+    an uncertain one freezes the account before an entry, exit or liquidation due in it;
+  - an entry order that is pending when the account freezes is recorded as `MISSED` (`UNRESOLVED`).
+- Not approved by the 0.1 or 1.1 to 1.13 authorizations: changes to the PRD's funding
+  budget, source priority, re-entry policy beyond task 1.13, unresolved-trade handling, or any
   later milestone.
 
 ## Blockers
@@ -416,6 +444,8 @@ settings are catalog-listed but unconfirmed until first use.
 - Simulated liquidation, details in `docs/simulated-liquidation-1.10.md` under Limits: one simple closing rule,
   not an exchange model. A payment that arrives after the liquidation but was effective before it still posts
   if task 1.3 allows it, so the total loss can exceed the isolated collateral.
+- Consecutive trades, details in `docs/consecutive-trades-1.13.md` under Limits: a payment that arrives after an entry
+  never changes the size of that trade, and uncertain evidence about any earlier trade freezes the run for good.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -431,10 +461,10 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.12 with its choices (see Decisions) or give corrections, and decide on a push. Also decide
+Owner: accept task 1.13 with its choices (see Decisions) or give corrections, and decide on a push. Also decide
 whether a later task adds tests for the known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for
-task 1.12). Then choose the next task. Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum
-residuals, and the accepted trace limitations of 1.3.
+task 1.12, 27 for task 1.13). Then choose the next task. Open candidates: the rest of A8 and A11, quantity and lot
+rules for sub-minimum residuals, and the accepted trace limitations of 1.3.
 
 Leveraged trading stays disabled. Exchange reconciliation, outage detection, milestone 1,
 production and live trading are open. Nothing further is approved.

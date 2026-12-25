@@ -1,7 +1,7 @@
 # Task 1.12 — Strategy-driven market exits
 
-Status: implemented, waiting for the owner's acceptance. The independent review ended with PASS (see Results).
-Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-25, including its decisions and documented limitations. Published on `main` as
+`7b2565d`. The independent review ended with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -118,6 +118,10 @@ Python 3.12.10.
     pending at the end. 14,292 requests were skipped, each with the expected reason;
   - the same streams without their requests gave the same result as in `ec408f2`. Redelivery of every record, and 260
     streams with reopening after every call, gave the uninterrupted result.
+- **External check with an order delay of 350 ms**, required by the owner before the push and made by Claude on
+  2026-12-25 on the engine of `7b2565d`. It is not an automated test and not part of the repository. A bid of 101,000
+  arrived 200 ms after the request and was replaced by one of 101,200 at 349 ms. The one exit filled at 350 ms at 101,200:
+  cash 10,060, flat. The known test gaps below are unchanged by it.
 - **Independent review** (fresh Critical session, read-only): PASS on 2026-12-25, without a correction of the code. It
   matched 1,140 cases of timing and eligibility, 6,240 orders of simultaneous records, 2,592 quote cases, 1,044 orders
   of competing exits, 7,488 margin cases and 704 repair orders with its own results. Without a request, 11,828 calls

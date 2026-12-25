@@ -15,10 +15,19 @@ from btclab.margin import margin_state
 from btclab.pretrade import validate_entry
 
 from .records import (
-    MINUTE, Backfill, CloseRequest, Config, ConflictError, GapEnd, GapStart, Mark, Quote,
+    MINUTE, Backfill, CloseRequest, Config, ConflictError, GapEnd, GapStart, Levels, Mark, Quote,
     ResearchError, Settlement, Signal, Trace, Trade, millis, require, text,
 )
 from .recovery import check_range, recover, validate
+
+
+class _Closed(NamedTuple):
+    attempt_id: str
+    entry: int
+    exit_window: tuple[int, int]
+    long: bool
+    levels: Levels
+    possible_exit: int | None
 
 
 class _PendingExit(NamedTuple):
@@ -128,6 +137,8 @@ class _State:
         self.second_start = self.pending_gap = None
         self.signal = self.levels = self.approval = self.pending = None
         self.create = self.attempt = self.entry = self.exit_window = None
+        self.closed, self.number, self.funding = [], 0, ZERO
+        self.attempt_id = run_id
 
     def stage(self):
         # Container contents are private frozen records. Account copies its own history.
@@ -140,14 +151,26 @@ class _State:
     def log(self, kind, **data):
         self.trace.append(Trace(self.clock, kind, data))
 
+    def order_id(self, kind):
+        return self.attempt_id + ":" + kind
+
+    def trade_at(self, at):
+        if self.entry is not None and self.entry <= at:
+            return self
+        return next((t for t in reversed(self.closed) if t.entry <= at), None)
+
     def doubt(self, at):
         """Earliest possible exit for funding, independent of the trace cutoff."""
-        if self.possible_exit is None or at < self.possible_exit:
-            self.possible_exit = at
+        trade = self.trade_at(at)
+        if trade and (trade.possible_exit is None or at < trade.possible_exit):
+            if trade is self:
+                self.possible_exit = at
+            else:
+                self.closed[self.closed.index(trade)] = trade._replace(possible_exit=at)
 
     def blocked_exit(self, interval, **evidence):
         self.doubt(interval[0])
-        self.log("EXIT_BLOCKED", interval=interval, order_id=self.run_id + ":exit", **evidence)
+        self.log("EXIT_BLOCKED", interval=interval, order_id=self.order_id("exit"), **evidence)
 
     def unresolved(self, reason, interval=None, *, cutoff=None, **data):
         if interval is None:
@@ -155,6 +178,8 @@ class _State:
         if cutoff is None:
             cutoff = interval[0]
         exposed = self.exposed_in_gap if reason == "TRADE_OUTSIDE_BAR" else self.account.position
+        if reason == "ENTRY_TIE" and cutoff != self.entry:
+            exposed = False
         # OVERLAP is earlier evidence even when a contradiction moves its cutoff.
         latched = self.pending and cutoff >= self.pending.time
         if exposed and reason != "FUNDING" and (not latched or reason in ("SIZE", "OVERLAP", "MARGIN")):
@@ -162,6 +187,9 @@ class _State:
         self.uncertain = cutoff if self.uncertain is None else min(self.uncertain, cutoff)
         self.status = "UNRESOLVED"
         self.log("UNRESOLVED", reason=reason, interval=interval, uncertain_from=self.uncertain, **data)
+        if self.cfg.consecutive and self.attempt is not None:
+            self.miss("UNRESOLVED")
+            self.create = self.attempt = None
 
     def remember(self, record):
         key = record.source_id
@@ -236,7 +264,7 @@ class _State:
             require(r.basis == "last", "wrong trade basis")
             if self.start is not None and (not self.coverage or self.pending_repair):
                 self.kept.append(r)
-                if r.event_time == self.entry:
+                if self.entry is None or r.event_time <= self.entry:
                     self.trade(r)
             elif self.coverage and self.start <= r.event_time < self.end:
                 check_range(self, r)
@@ -305,6 +333,8 @@ class _State:
             self.finish()
 
     def finish(self):
+        if self.closed and self.settlements:
+            self.settle_earlier()
         # A quiet repair can restore HEALTHY during this millisecond.
         liquidate = self.cfg.liquidation and self.status == "HEALTHY"
         self.end_quotes.clear()  # Only a GapEnd in this instant can accept them.
@@ -332,7 +362,7 @@ class _State:
         if self.status == "HEALTHY":
             if self.create == self.clock:
                 self.create = None
-                self.log("CREATED", signal_id=self.signal, order_id=self.run_id + ":entry",
+                self.log("CREATED", signal_id=self.signal, order_id=self.order_id("entry"),
                          eligible_at=self.eligible, expires_at=self.expiry)
             if self.attempt == self.clock:
                 self.attempt = None
@@ -353,6 +383,13 @@ class _State:
             self.post_due(breach)
         self.credits = sum((max(ZERO, posting(f.amount)) for _, _, f in self.posted), ZERO)
         self.posted.clear()
+        if (self.cfg.consecutive and self.status == "HEALTHY"
+                and not self.account.position and self.entry is not None):
+            self.closed.append(_Closed(self.attempt_id, self.entry, self.exit_window,
+                                       self.long, self.levels, self.possible_exit))
+            self.signal = self.levels = self.approval = None
+            self.entry = self.exit_window = self.pending = self.possible_exit = None
+            self.breached, self.funding = False, ZERO
 
     def conclude(self):
         if self.start is not None and not self.coverage:
@@ -384,7 +421,7 @@ class _State:
         if not payments and not report:
             return
         # A repair may already have posted funding. Start before its first posting.
-        index, total = len(self.trace), a.funding
+        index, total = len(self.trace), self.funding
         if self.posted:
             index, total, _ = self.posted[0]
         total -= self.credits
@@ -430,7 +467,7 @@ class _State:
                     uncertain[f.source_id] = f
         elif not report:
             return
-        confirmed = sum((posting(f.amount) for f in waiting if f.source_id not in uncertain), a.funding)
+        confirmed = sum((posting(f.amount) for f in waiting if f.source_id not in uncertain), self.funding)
         if state and not worst:
             result = "SAFE"
             if confirmed != low:
@@ -443,7 +480,7 @@ class _State:
         self.trace.insert(index, Trace(self.clock, "MARGIN", data))
         if worst:
             if liquidate and (q := self.liquidation_quote()):
-                high = sum((posting(f.amount) for f in waiting if f.amount > 0), a.funding)
+                high = sum((posting(f.amount) for f in waiting if f.amount > 0), self.funding)
                 newest = marks[-1].event_time
                 loss = max(ZERO, a.position * (entry - q.price))
                 fee = size * q.price * self.cfg.taker_fee_rate
@@ -476,20 +513,36 @@ class _State:
             self.log("MISSED", reason="GAP" if overlap else self.status, **info)
         elif self.clock > b.end + c.signal_deadline_ms:
             self.log("MISSED", reason="LATE", **info)
-        elif self.signal is not None or not b.final:
-            self.log("IGNORED", reason="ATTEMPTED" if self.signal else "FORMING", **info)
+        elif not c.consecutive and self.signal is not None:
+            self.log("IGNORED", reason="ATTEMPTED", **info)
+        elif not b.final:
+            self.log("IGNORED", reason="FORMING", **info)
+        elif c.consecutive and self.account.position:
+            self.log("IGNORED", reason="POSITION_OPEN", **info)
+        elif c.consecutive and self.attempt is not None:
+            self.log("IGNORED", reason="ORDER_PENDING", **info)
+        elif c.consecutive and any(type(s) is Signal and s is not r and s.bar.final and s.bar.end >= b.end
+                                   for s in self.seen.values()):
+            self.log("IGNORED", reason="OLD_CANDLE", **info)
         elif b.close == b.open:
             self.log("NO_TRADE", reason="FLAT_BAR", **info)
         else:
+            identity = {}
+            if c.consecutive:
+                self.number += 1
+                self.attempt_id = f"{self.run_id}:{self.number}"
+                identity["attempt_id"] = self.attempt_id
+                self.approval = None
             self.signal, self.long = r.source_id, b.close > b.open
             self.levels = c.long if self.long else c.short
             self.log("DECISION", side="long" if self.long else "short",
-                     stop=self.levels and self.levels.stop, target=self.levels and self.levels.target, **info)
+                     stop=self.levels and self.levels.stop, target=self.levels and self.levels.target,
+                     **info, **identity)
             reason = self.reject(b.close)
             if not reason and c.pretrade:
                 reason = self.pretrade(b.close, "close", b.source_id)
             if reason:
-                event = OrderRejection(self.run_id + ":entry", reason)
+                event = OrderRejection(self.order_id("entry"), reason)
                 self.account.apply(event)
                 self.log("REJECTED", event_id=event.event_id, reason=reason, **info)
                 return
@@ -513,11 +566,12 @@ class _State:
         if self.touch(price):
             return "LEVELS"
 
-    def touch(self, price):
-        stop, target = self.levels.stop, self.levels.target
-        if stop is not None and (price <= stop if self.long else price >= stop):
+    def touch(self, price, trade=None):
+        trade = trade or self
+        stop, target = trade.levels.stop, trade.levels.target
+        if stop is not None and (price <= stop if trade.long else price >= stop):
             return "STOP"
-        if target is not None and (price >= target if self.long else price <= target):
+        if target is not None and (price >= target if trade.long else price <= target):
             return "TARGET"
 
     @property
@@ -560,7 +614,7 @@ class _State:
 
         terms = frozen or sizing
         self.log("PRETRADE", check="ELIGIBILITY" if frozen else "DECISION", result=result,
-                 signal_id=self.signal, order_id=self.run_id + ":entry", side=side,
+                 signal_id=self.signal, order_id=self.order_id("entry"), side=side,
                  price=price, basis=basis, price_id=price_id, mark=mark and mark.price,
                  mark_id=mark and mark.source_id, mark_time=mark and mark.event_time,
                  funds=funds, requested=requested, quantity=sizing and sizing.quantity,
@@ -576,7 +630,7 @@ class _State:
             self.levels = replace(self.levels, stop=sizing.stop)
 
     def miss(self, reason, q=None):
-        self.log("MISSED", signal_id=self.signal, order_id=self.run_id + ":entry",
+        self.log("MISSED", signal_id=self.signal, order_id=self.order_id("entry"),
                  reason=reason, quote_id=q.source_id if q else None, interval=(self.decision, self.expiry))
 
     def execute(self, opening):
@@ -625,9 +679,9 @@ class _State:
         estimate = "bar_id" in source
         if estimate:
             self.margin(estimate=True)
-        event_id = self.run_id + (":entry" if opening else ":exit")
+        event_id = self.order_id("entry" if opening else "exit")
         if source.get("reason") == "LIQUIDATION":
-            event_id = self.run_id + ":liquidation"
+            event_id = self.order_id("liquidation")
         side = "buy" if self.long == opening else "sell"
         before = a.fees
         a.apply(Fill(event_id, side, self.quantity, price, c.taker_fee_rate, "taker",
@@ -649,20 +703,21 @@ class _State:
         self.pending = None
 
     def trade(self, t):
-        if self.entry is None or t.event_time < self.entry:
+        trade = self.trade_at(t.event_time)
+        if trade is None:
             return
-        reason = self.touch(t.price)
+        reason = self.touch(t.price, trade)
         if not reason:
             return
-        if t.event_time == self.entry:
-            self.unresolved("ENTRY_TIE", (self.entry, self.entry + 1), trade_id=t.source_id)
-        elif self.account.position and self.possible_exit is None:
+        if t.event_time == trade.entry:
+            self.unresolved("ENTRY_TIE", (trade.entry, trade.entry + 1), trade_id=t.source_id)
+        elif trade is self and self.account.position and self.possible_exit is None:
             self.latch(t, reason)
 
     def latch(self, r, reason):
         if not self.pending:
             event_time = r.decided_at if type(r) is CloseRequest else r.event_time
-            self.pending = _PendingExit(self.clock, reason, r.source_id, self.run_id + ":exit",
+            self.pending = _PendingExit(self.clock, reason, r.source_id, self.order_id("exit"),
                                         event_time, self.clock + self.cfg.order_delay_ms)
             self.trace.append(self.pending.trace())
 
@@ -705,30 +760,44 @@ class _State:
         first = (self.entry + MINUTE - 1) // MINUTE * MINUTE
         return first >= self.pending_at_gap.time or first + MINUTE > self.start
 
+    def settle_earlier(self):
+        # Leave a possible entry tie for the actual outcome of the order.
+        entry = self.clock if self.attempt == self.clock else self.entry
+        due, self.settlements = self.settlements, []
+        for f in due:
+            if entry is None or f.effective_at < entry:
+                self.settle(f)
+            else:
+                self.settlements.append(f)
+
     def settle(self, f, candidate=None):
         t = f.effective_at
+        trade = self.trade_at(t)
         info = dict(source_id=f.source_id, effective_at=t, amount=f.amount)
-        window = self.exit_window or self.vetoed_window or candidate
-        if self.entry is None or t < self.entry:
-            self.log("EXCLUDED", reason="NOT_HELD", exposure="FLAT", **info)
-        elif self.exit_window and t >= self.exit_window[1]:
+        if self.cfg.consecutive:
+            info["attempt_id"] = trade and trade.attempt_id
+        if trade is None:
+            return self.log("EXCLUDED", reason="NOT_HELD", exposure="FLAT", **info)
+        window = trade.exit_window or self.vetoed_window or candidate
+        if trade.exit_window and t >= trade.exit_window[1]:
             self.log("EXCLUDED", reason="AFTER_EXIT", exposure="FLAT", **info)
-        elif t == self.entry or (window and window[0] <= t < window[1]):
-            interval = (t, t + 1) if t == self.entry else window
+        elif t == trade.entry or (window and window[0] <= t < window[1]):
+            interval = (t, t + 1) if t == trade.entry else window
             self.log("EXCLUDED", reason="FILL_TIME", exposure="UNCERTAIN", interval=interval, **info)
             if f.amount:
                 self.unresolved("FUNDING", interval, source_id=f.source_id)
-                if candidate:
+                if candidate and trade is self:
                     self.vetoed_window = candidate
                     self.doubt(candidate[0])
-        elif self.possible_exit is not None and t >= self.possible_exit:
-            end = self.exit_window[0] if self.exit_window else None
+        elif trade.possible_exit is not None and t >= trade.possible_exit:
+            end = trade.exit_window[0] if trade.exit_window else None
             self.log("EXCLUDED", reason="UNRESOLVED", exposure="UNCERTAIN",
-                     interval=(self.possible_exit, end), **info)
+                     interval=(trade.possible_exit, end), **info)
         else:
             event = Funding(self.run_id + ":funding:" + f.source_id, f.amount)
-            if self.cfg.pretrade:
-                self.posted.append((len(self.trace), self.account.funding, f))
+            if self.cfg.pretrade and trade is self:
+                self.posted.append((len(self.trace), self.funding, f))
+                self.funding += posting(f.amount)
             self.account.apply(event)
             self.log("FUNDING", event_id=event.event_id, cash=self.account.cash, **info)
 

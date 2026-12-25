@@ -122,7 +122,7 @@ def first_hit(s, bars, touches, contradicted):
 def estimate(s, bar, reason):
     interval = (bar.start, bar.end)
     s.log("TRIGGER", reason=reason, interval=interval, bar_id=bar.source_id,
-          order_id=s.run_id + ":exit")
+          order_id=s.order_id("exit"))
     reference = s.levels.target
     if reason == "STOP":
         reference = (min if s.long else max)(s.levels.stop, bar.open)
