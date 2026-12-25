@@ -1,5 +1,6 @@
 """One ordered stream. Only a successful call publishes its staged state."""
 
+from bisect import insort_right
 from contextlib import contextmanager
 from copy import copy
 from dataclasses import replace
@@ -200,8 +201,16 @@ class _State:
             self.remember_bar(r.bar)
             self.decide(r)
         elif type(r) is Quote or type(r) is Mark:
+            second_gap_mark = type(r) is Mark and self.cfg.liquidation and self.second_start is not None
+            if second_gap_mark and self.clock > self.second_start:
+                return True
             if self.start is None or (self.end is not None and r.event_time >= self.end):
-                self.update_quote(r)
+                if second_gap_mark:
+                    self.possible_mark(r)
+                else:
+                    self.update_quote(r)
+            elif self.cfg.liquidation and type(r) is Mark and self.start == self.clock:
+                self.possible_mark(r)
             elif self.end is None and r.event_time == self.clock:
                 self.end_quotes.append(r)
         elif type(r) is Trade:
@@ -235,6 +244,14 @@ class _State:
             if key == "mark":
                 self.marks.append(q)
             self.quotes[key] = q
+        elif self.cfg.liquidation and key == "mark":
+            self.possible_mark(q)
+
+    def possible_mark(self, m):
+        # It could have preceded a newer mark or GapStart, but not the opening mark.
+        opening = self.marks[0]
+        if opening is None or opening.event_time <= m.event_time:
+            insort_right(self.marks, m, lo=1, key=lambda other: other.event_time)
 
     def move(self, at, seal=False):
         if self.clock is not None:
@@ -244,8 +261,17 @@ class _State:
             if at > self.clock:
                 if not self.sealed:
                     self.finish()
-                # Keep the opening mark through GapStart and a same-time conclusion.
-                self.marks, self.credits = [self.quotes.get("mark")], ZERO
+                # A simultaneous GapEnd can restore a waiting mark after the second GapStart.
+                if self.cfg.liquidation and self.second_start is not None:
+                    self.quotes.pop("mark", None)
+                # Keep possible opening marks through GapStart and a same-time conclusion.
+                current = self.quotes.get("mark")
+                if self.cfg.liquidation and current:
+                    self.marks = [m for m in self.marks if m and m.event_time == current.event_time
+                                  and m.available_at == current.available_at]
+                else:
+                    self.marks = [current]
+                self.credits = ZERO
             # Eligibility also matters for a frozen position with a usable quote.
             while self.status == "HEALTHY" or (self.pending and self.possible_exit is None):
                 due = self.create if self.create is not None else self.attempt
@@ -260,6 +286,8 @@ class _State:
             self.finish()
 
     def finish(self):
+        # A quiet repair can restore HEALTHY during this millisecond.
+        liquidate = self.cfg.liquidation and self.status == "HEALTHY"
         self.end_quotes.clear()  # Only a GapEnd in this instant can accept them.
         # Entry ties are known before the repair. Only gap payments wait for it.
         if self.waiting_for_repair or self.pending_repair:
@@ -298,7 +326,7 @@ class _State:
         if self.pending and self.possible_exit is None and self.clock >= self.pending.eligible_at:
             breach = self.execute(False)
         if self.account.position and not breach:
-            breach = self.margin()
+            breach = self.margin(liquidate=liquidate)
         for t in self.tied:
             self.trade(t)
         self.tied.clear()
@@ -318,7 +346,7 @@ class _State:
             self.post_due(self.margin())
         self.posted.clear()
 
-    def margin(self, *, estimate=False, exiting=False):
+    def margin(self, *, estimate=False, exiting=False, liquidate=False):
         a, option = self.account, self.cfg.pretrade
         if not option or not a.position or self.breached:
             return
@@ -333,7 +361,7 @@ class _State:
         now = [f for f in waiting if f.effective_at == self.clock]
         if exiting:
             waiting = [f for f in waiting if f.effective_at != self.clock]
-        report = bool(self.posted or waiting) or len(marks) > 1
+        report = bool(self.posted or waiting) or any(m and m.available_at == self.clock for m in marks)
         if not payments and not report:
             return
         # A repair may already have posted funding. Start before its first posting.
@@ -372,7 +400,11 @@ class _State:
             # Exact lowest buffer without funding: margin_state rounds the
             # buffer it reports and limits the funding total it accepts.
             size, entry, rate = abs(a.position), a.average_entry, option.maintenance_rate
-            lowest = min(size*entry + a.position*(m.price - entry) - size*m.price*rate for m in fresh)
+
+            def unfunded(m):
+                return size*entry + a.position*(m.price - entry) - size*m.price*rate
+
+            lowest = min(unfunded(m) for m in fresh)
             for f in now:
                 without = min(earlier_low, total - min(ZERO, posting(f.amount)))
                 if exiting or lowest + without <= 0:
@@ -391,7 +423,31 @@ class _State:
                     buffer=state and state.buffer)
         self.trace.insert(index, Trace(self.clock, "MARGIN", data))
         if worst:
+            if liquidate and (q := self.liquidation_quote()):
+                high = sum((posting(f.amount) for f in waiting if f.amount > 0), a.funding)
+                newest = marks[-1].event_time
+                loss = max(ZERO, a.position * (entry - q.price))
+                fee = size * q.price * self.cfg.taker_fee_rate
+                if (loss + fee <= size * entry + low
+                        and all(unfunded(m) + high <= 0 for m in fresh if m.event_time == newest)):
+                    self.fill(False, q.price, q.price, ZERO, basis=q.side, quote_id=q.source_id,
+                              reason="LIQUIDATION", mark_id=mark.source_id)
+                    return
             return mark.source_id, uncertain
+
+    def liquidation_quote(self):
+        if self.status != "HEALTHY" or self.pending or self.possible_exit is not None:
+            return
+        if any(f.effective_at == self.entry and f.amount for f in self.settlements):
+            return
+        q = self.quotes.get("bid" if self.long else "ask")
+        if (q is None or q.price is None or q.available_at >= self.clock
+                or self.clock - q.event_time > self.cfg.quote_age_ms):
+            return
+        tied = (r for r in self.seen.values() if type(r) is Quote and r.side == q.side
+                and r.event_time == q.event_time and r.available_at == q.available_at)
+        if all(r.price == q.price and r.size >= self.quantity for r in tied):
+            return q
 
     def decide(self, r):
         b, c = r.bar, self.cfg
@@ -551,12 +607,19 @@ class _State:
         if estimate:
             self.margin(estimate=True)
         event_id = self.run_id + (":entry" if opening else ":exit")
+        if source.get("reason") == "LIQUIDATION":
+            event_id = self.run_id + ":liquidation"
         side = "buy" if self.long == opening else "sell"
         before = a.fees
         a.apply(Fill(event_id, side, self.quantity, price, c.taker_fee_rate, "taker",
                      "open" if opening else "reduce"))
         if opening:
             self.entry = self.clock
+            if c.liquidation:
+                # A mark at or beyond the stop would have prevented this entry.
+                stop = self.levels.stop
+                self.marks = [m for m in self.marks
+                              if m is None or (m.price > stop if self.long else m.price < stop)]
         else:
             self.exit_window = source.get("interval", (self.clock, self.clock + 1))
         self.log("FILL", signal_id=self.signal, order_id=event_id, event_id=event_id,

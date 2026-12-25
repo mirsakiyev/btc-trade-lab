@@ -90,8 +90,11 @@ class Config:
     entry_order: str = "market"
     trigger_basis: str = "last"
     pretrade: PreTrade | None = None
+    liquidation: bool = False
 
     def __post_init__(self):
+        require(type(self.liquidation) is bool, "expected boolean liquidation")
+        require(not self.liquidation or self.pretrade is not None, "liquidation requires PreTrade")
         if self.pretrade is None:
             for levels in (self.long, self.short):
                 if type(levels) is Levels:

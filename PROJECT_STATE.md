@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-24 (task 1.9)_
+_Last updated: 2026-12-25 (task 1.10)_
 
 ## Completed
 
@@ -174,13 +174,32 @@ _Last updated: 2026-12-24 (task 1.9)_
     right in these cases.
   - 441 tests pass in a clean copy: 76 ledger, 310 research, 30 sizing, 15 margin and 10 pre-trade. Full
     discovery keeps the same 602 experimental failure entries.
+  - The owner accepted it on 2026-12-24 as corrected in `2f61634`, including the corrected decisions and
+    all documented limitations.
+  - Published on `main` as `09639d0` (first version) and `2f61634` (funding corrections).
+- Task 1.10: immediate simulated liquidation in the offline research replay (`btclab/research/run.py` and
+  `records.py`, tests in `tests/research/test_liquidation.py` and
+  `tests/research/test_liquidation_journal.py`). The spec, results and limits are in
+  `docs/simulated-liquidation-1.10.md`.
+  - With the new option `Config.liquidation`, which needs `PreTrade`, a definite margin breach closes the
+    position in the same millisecond with one fill at a quote that was already there. Every other breach
+    freezes the run as in task 1.9. The option is off by default, and then nothing changes.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first four fresh Critical inspect
+    reviews ended with FAIL. The order of quotes or marks within a millisecond is unknown, but it decided in
+    four cases whether the run liquidated. A mark that would have refused the entry still counted after it, and
+    so did marks inside a second gap. Both allowed correction runs were used, and the owner authorized a third
+    and a fourth one. The fifth fresh review of the final version ended with PASS on 2026-12-25. All
+    verdicts stand as recorded.
+  - 466 tests pass in a clean copy: 76 ledger, 335 research, 30 sizing, 15 margin and 10 pre-trade. Full
+    discovery keeps the same 602 experimental failure entries. 43 wrong variants have no test; the engine is
+    right in these cases.
+  - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. The funding corrections of task 1.9 are committed locally on top of `09639d0` and wait for the
-owner's acceptance.
+None. Task 1.10 is committed locally on top of `2f61634` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -189,9 +208,9 @@ owner's acceptance.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.8; not 1.9) as a fast-forward to
-  `origin/main`. The 1.8 authorization was used on 2026-12-24 for `bdad340` and has expired,
-  like the earlier ones; every future push needs new authorization.
+  has been granted per task only (0.1, then 1.1 to 1.9; not 1.10) as a fast-forward to
+  `origin/main`. The 1.9 authorization was used on 2026-12-24 for `09639d0` and `2f61634` and has
+  expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
   application changes also get a fresh Critical inspect review.
@@ -253,7 +272,7 @@ owner's acceptance.
   otherwise it stays unposted as `UNCERTAIN`. Assuming a payment can establish a possible breach but
   does not post it, and the breach record shows both totals separately. Accounting decisions use
   unrounded values.
-- Margin monitoring (1.9), chosen in the specification and waiting for the owner's acceptance:
+- Margin monitoring (1.9), chosen in the specification and accepted by the owner on 2026-12-24:
   - one check and one `MARGIN` record per closing millisecond, also when it passes (one exception, see
     the spec under Trace). It comes after a repair outcome and the entry, and before an exit. `conclude`
     adds a second one if it releases payments;
@@ -270,7 +289,26 @@ owner's acceptance.
   - a payment that a repair posts before its estimated exit is `NO_MARK`;
   - an account that is already `UNRESOLVED` is still checked. Nothing is checked after the position is
     flat.
-- Not approved by the 0.1 or 1.1 to 1.9 authorizations: changes to the PRD's funding
+- Simulated liquidation (1.10), required by the owner: opt-in with `PreTrade`, 1x only. Liquidate only if a
+  fresh mark gives an exact buffer of zero or below with the actual position and the funding confirmed before
+  that millisecond, and the position is definitely open. Fill at once, at the bid (long) or ask (short), with a
+  full-size quote received before that millisecond and still valid at its close. Never at the mark, never at a
+  later quote. Otherwise the freeze of task 1.9 stays. One reduce-only fill, one taker fee, no penalty.
+- Simulated liquidation (1.10), chosen in the specification and waiting for the owner's acceptance:
+  - the switch is a separate field, `Config.liquidation`, so runs with `PreTrade` alone keep freezing;
+  - the closing fee counts towards the loss that the isolated collateral must cover, together with every debit
+    received in that millisecond that counts for the margin check;
+  - the run freezes if credits received in that millisecond could prevent the breach, if a gap was repaired only
+    in it, if the quote was replaced in it, if one of several simultaneous newest marks gives no breach, or if
+    simultaneous quotes differ in price or one is too small;
+  - a nonzero payment effective in the liquidating millisecond stays unposted and leaves the flat account
+    `UNRESOLVED`, as at an ordinary exit;
+  - only with the option, the margin check also counts marks that another order of the same millisecond would
+    have made current, except those that would have refused the entry. This can freeze a run that would stay
+    healthy without the option;
+  - only with the option, marks inside a second gap are ignored, as the owner required on 2026-12-25;
+  - the ledger ID of the fill is `<run>:liquidation`.
+- Not approved by the 0.1 or 1.1 to 1.10 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy, unresolved-trade handling, or any
   later milestone.
 
@@ -326,6 +364,15 @@ settings are catalog-listed but unconfirmed until first use.
   not seen until the next eligible mark. A frozen run cannot be resolved manually. A check with a fresh
   mark raises an error if its lowest funding total is 10^19 USDT or more in size, or, without a breach,
   if the recorded total is.
+- Margin monitoring without the option of task 1.10: two defects of the published task 1.9, found after its
+  acceptance and left for a dedicated follow-up. The order of marks within a millisecond, or of a mark and a gap
+  start, can decide when a run freezes and whether a payment posts. Marks received inside a second gap still
+  count. Details in `docs/open-position-margin-1.9.md` under Limits.
+- Ordinary exits of task 1.3 follow the order of the stream for simultaneous quotes, and for a stop trade in the
+  same millisecond as a second gap start. This can decide a fill or a payment, also without `PreTrade`.
+- Simulated liquidation, details in `docs/simulated-liquidation-1.10.md` under Limits: one simple closing rule,
+  not an exchange model. A payment that arrives after the liquidation but was effective before it still posts
+  if task 1.3 allows it, so the total loss can exceed the isolated collateral.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -341,8 +388,9 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.9 with its remaining choices (see Decisions) or give corrections, decide on a push,
-and decide whether a later task adds tests for the seven variants. Then choose the next task. Open
+Owner: accept task 1.10 with its choices (see Decisions) or give corrections, and decide on a push. A dedicated
+follow-up can correct the two defects of task 1.9 without the option (see Known residuals). Also decide whether a
+later task adds tests for the known gaps (seven for task 1.9, 43 for task 1.10). Then choose the next task. Open
 candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted
 trace limitations of 1.3.
 
