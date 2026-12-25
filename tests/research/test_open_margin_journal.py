@@ -16,10 +16,12 @@ from .fixtures import C, M, bar, quote, rows, snapshot, trade
 from .pretrade_crash_child import BOUNDARIES
 from .run_crash_child import send
 from .test_open_margin import (
-    MONITOR, OPTIONS, PENDING, QUIET, SIDES, breach, check, frozen, mark, opening, payment, safe,
+    MONITOR, OPTIONS, PENDING, QUIET, SIDES, breach, check, frozen, mark, opening, payment, posted,
+    safe, uncertain,
 )
 from .test_run_crash import disk
 from .test_run_journal import JournalCase, stored, visible
+from .test_run_pretrade import entry
 
 
 def stream(short, stop, side, price, amount):
@@ -105,7 +107,8 @@ class MarginJournal(JournalCase):
                 calls = stream(short, stop, side, price, amount)
                 plain, control = self.controls(name, calls)
                 m = mark(440, price)
-                self.assertEqual(rows(plain, "MARGIN"), [safe(short, m), breach(short, 450, m)])
+                last = breach(short, 450, m, confirmed=".50" if short else -9750)
+                self.assertEqual(rows(plain, "MARGIN"), [safe(short, m), last])
                 self.assertEqual(rows(plain, "UNRESOLVED"), [frozen(450)])
                 self.assertEqual((plain.status, plain.pending_exit, plain.cash, len(plain.account.events)),
                                  ("UNRESOLVED", PENDING, D("9999.5" if short else 249), 4))
@@ -170,5 +173,30 @@ class MarginJournal(JournalCase):
                     ("advance", 120100), ("conclude", 120100), payment(120101, 2, "late", 120100),
                     ("advance", 120101),
                 ])
-                self.assertEqual(rows(plain, "MARGIN")[-1], breach(short, 120100, m))
+                self.assertEqual(rows(plain, "MARGIN")[-1],
+                                 breach(short, 120100, m, confirmed=".50" if short else -9750))
                 self.assertEqual(plain.cash, D("10000.50" if short else 250))
+
+    def test_every_prefix_and_abrupt_exit_with_an_uncertain_payment(self):
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for short, stop, side, price, amount, _ in SIDES:
+                m, f = mark(440, price), payment(450, amount)
+                late = payment(451, -1, "late", 450)
+                calls = [
+                    *opening(short), ("advance", 220), trade(250, stop), m, quote(450, stop, side, name="exit"),
+                    f, ("advance", 450), late, payment(451, -1, "early", 449), ("conclude", 500),
+                ]
+                plain, control = self.controls(side, calls)
+                self.assertEqual(rows(plain, "MARGIN"), [safe(short, m), breach(short, 450, m, confirmed=0)])
+                self.assertEqual(rows(plain, "UNRESOLVED"), [frozen(450)])
+                self.assertEqual(rows(plain, "EXCLUDED"), [uncertain(f, 450), uncertain(late, 450)])
+                self.assertEqual(plain.account.events, (entry(short, qty=".10"), posted(-1, "early")))
+                self.assertEqual((plain.cash, plain.position, plain.pending_exit, plain.status),
+                                 (9999, D("-.10" if short else ".10"), PENDING, "UNRESOLVED"))
+                before = snapshot(plain)
+                self.assertEqual(plain.process(f), "duplicate")
+                self.assertEqual(snapshot(plain), before)
+                jobs = {b: pool.submit(self.exercise, side, calls, control, b) for b in BOUNDARIES}
+                for boundary, job in jobs.items():
+                    with self.subTest(short=short, boundary=boundary):
+                        job.result()

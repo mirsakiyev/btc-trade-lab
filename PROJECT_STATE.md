@@ -157,18 +157,30 @@ _Last updated: 2026-12-24 (task 1.9)_
   - It also closes task 1.8 with a permanent test that a mark beyond the stop never triggers it.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first two fresh Critical
     reviews ended with FAIL. Both allowed corrections were used, and the owner authorized a third one
-    and another fresh review, which ended with PASS on 2026-12-24. Both FAIL verdicts stand as
-    recorded.
-  - The final review named eight more wrong variants that the tests do not notice. The engine handles
-    all eight cases correctly, but tests for them are missing.
-  - 410 tests pass in a clean copy: 76 ledger, 279 research, 30 sizing, 15 margin and 10 pre-trade.
-    Full discovery keeps the same 602 experimental failure entries.
+    and another fresh review, which ended with PASS on 2026-12-24. That version is commit `09639d0`.
+  - A check of three specification choices, requested by the owner, then found an accounting defect
+    that this review had not reported: a payment effective at the time of a due exit, or in the
+    breaching millisecond of a mark, was posted although the position may no longer have been held. The
+    specification itself had required it. The owner authorized a fourth correction and a fourth fresh
+    review, which ended with FAIL on 2026-12-24. It confirmed the new funding rule and found no wrong
+    booking, but with funding totals of 10^19 USDT a check raised an error instead of recording the
+    breach. The owner then authorized a fifth correction, which records it again, and a fifth fresh
+    review, which also ended with FAIL on 2026-12-24: a buffer rounded to 50 digits decided whether a
+    payment posts, so with extremely precise inputs a necessary debit stayed unposted. The owner then
+    authorized a sixth correction, which decides with exact values, and a sixth fresh review, which
+    ended with PASS on 2026-12-24. All verdicts stand as recorded.
+  - The wrong variants that the third, the fourth and the fifth review had named, and two more that
+    Claude had found, now have tests. Seven more, named by the sixth review, have none. The engine is
+    right in these cases.
+  - 441 tests pass in a clean copy: 76 ledger, 310 research, 30 sizing, 15 margin and 10 pre-trade. Full
+    discovery keeps the same 602 experimental failure entries.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.9 is committed locally and waits for the owner's acceptance.
+None. The funding corrections of task 1.9 are committed locally on top of `09639d0` and wait for the
+owner's acceptance.
 
 ## Decisions
 
@@ -235,17 +247,24 @@ None. Task 1.9 is committed locally and waits for the owner's acceptance.
   and freezes the run as `UNRESOLVED`: position, protection, pending exit and postings stay, and
   no later quote closes it. No liquidation fill, fee or cash movement. If the order of competing
   events is unknown and could change the outcome, the run is `UNRESOLVED`.
+- Margin monitoring (1.9), required by the owner on 2026-12-24 after `09639d0`: the conservative freeze
+  stays, and whether a payment posts is decided separately from it. A payment effective in the
+  breaching millisecond posts only if no exit could fill then and the breach cannot happen without it;
+  otherwise it stays unposted as `UNCERTAIN`. Assuming a payment can establish a possible breach but
+  does not post it, and the breach record shows both totals separately. Accounting decisions use
+  unrounded values.
 - Margin monitoring (1.9), chosen in the specification and waiting for the owner's acceptance:
-  - one check and one `MARGIN` record per closing millisecond, also when it passes. It comes after a
-    repair outcome and the entry, and before an exit. `conclude` adds a second one if it releases
-    payments;
-  - the run freezes if any possible order within the millisecond reaches zero. Payments held for a
-    repair or for `conclude` count by effective time, debits first if equal; all others in any order.
-    In the millisecond of the entry only the newest mark counts;
-  - a payment effective in the millisecond of a due exit can prevent that exit by a breach, and then
-    posts. Otherwise the exit fills and excludes it, as before;
-  - the payments of the breaching millisecond still post, except one that waits for a repair. The
-    breach counts as a first possible exit for later funding;
+  - one check and one `MARGIN` record per closing millisecond, also when it passes (one exception, see
+    the spec under Trace). It comes after a repair outcome and the entry, and before an exit. `conclude`
+    adds a second one if it releases payments;
+  - the run freezes if any possible order within the millisecond reaches zero; the owner has confirmed
+    this freeze. Payments held for a repair or for `conclude` count by effective time, debits first if
+    equal; all others in any order. In the millisecond of the entry only the newest mark counts;
+  - the breach is dated by the millisecond in which the run finds it and counts as a possible exit for
+    later funding. Payments effective before it are still judged by the 1.3 rules, also if they arrive
+    late;
+  - the `MARGIN` record names the two totals `assumed_funding` and `confirmed_funding`. They can differ
+    only in a breach;
   - a mark dated at or after the gap end is checked before the repair, so a breach also freezes a run
     whose repair would have shown an exit;
   - a payment that a repair posts before its estimated exit is `NO_MARK`;
@@ -304,8 +323,9 @@ settings are catalog-listed but unconfirmed until first use.
   the run then stays `UNRESOLVED` with position and protection intact.
 - Margin monitoring, details in `docs/open-position-margin-1.9.md` under Limits: only received marks
   are checked. A breach between two marks, inside a gap, or while the mark is missing or too old is
-  not seen until the next eligible mark. A frozen run cannot be resolved manually. The eight variants
-  that the tests do not notice are listed there under Results.
+  not seen until the next eligible mark. A frozen run cannot be resolved manually. A check with a fresh
+  mark raises an error if its lowest funding total is 10^19 USDT or more in size, or, without a breach,
+  if the recorded total is.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -321,8 +341,8 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.9 with its choices (see Decisions) or give corrections, decide on a push, and
-decide whether the next task adds the eight missing tests. Then choose the next task. Open
+Owner: accept task 1.9 with its remaining choices (see Decisions) or give corrections, decide on a push,
+and decide whether a later task adds tests for the seven variants. Then choose the next task. Open
 candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted
 trace limitations of 1.3.
 

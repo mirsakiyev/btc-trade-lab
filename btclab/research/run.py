@@ -302,10 +302,8 @@ class _State:
         for t in self.tied:
             self.trade(t)
         self.tied.clear()
-        if self.settlements:
-            self.post_due()
-        if breach:
-            self.unresolved("MARGIN", mark_id=breach)
+        if self.settlements or breach:
+            self.post_due(breach)
         self.credits = sum((max(ZERO, posting(f.amount)) for _, _, f in self.posted), ZERO)
         self.posted.clear()
 
@@ -316,9 +314,8 @@ class _State:
             self.unresolved("UNREPAIRED", (self.second_start, self.clock))
         self.waiting_for_repair = False
         self.release()
-        self.post_due()  # Release can queue a payment effective exactly at conclusion.
-        if self.posted and (breach := self.margin()):
-            self.unresolved("MARGIN", mark_id=breach)
+        if self.posted or self.settlements:
+            self.post_due(self.margin())
         self.posted.clear()
 
     def margin(self, *, estimate=False, exiting=False):
@@ -333,6 +330,7 @@ class _State:
         # Waiting credits can post last. A debit at the exit time can prevent the fill.
         payments = [f for _, _, f in self.posted]
         payments.extend(f for f in waiting if f.amount < 0)
+        now = [f for f in waiting if f.effective_at == self.clock]
         if exiting:
             waiting = [f for f in waiting if f.effective_at != self.clock]
         report = bool(self.posted or waiting) or len(marks) > 1
@@ -343,10 +341,12 @@ class _State:
         if self.posted:
             index, total, _ = self.posted[0]
         total -= self.credits
-        low = total
+        earlier_low = low = total
         for f in sorted(payments, key=lambda f: (f.effective_at, f.amount)):
             total += posting(f.amount)
             low = min(low, total)
+            if f.effective_at < self.clock:
+                earlier_low = low
 
         position = dict(side="long" if a.position > 0 else "short",
                         quantity=abs(a.position), entry=a.average_entry)
@@ -360,29 +360,38 @@ class _State:
         mark = marks[-1]
         result = "STALE_MARK" if mark else "NO_MARK"
         state = worst = None
-        for m in marks:
-            if m and self.clock - m.event_time <= self.cfg.quote_age_ms:
-                state = assess(m, low)
-                if state.liquidation and (not worst or state.buffer < worst.buffer):
-                    worst, mark = state, m
+        fresh = [m for m in marks if m and self.clock - m.event_time <= self.cfg.quote_age_ms]
+        for m in fresh:
+            state = assess(m, low)
+            if state.liquidation and (not worst or state.buffer < worst.buffer):
+                worst, mark = state, m
+        uncertain = {}
         if worst:
             self.breached = True
-            result, state, total = "BREACH", worst, low
+            result, state = "BREACH", worst
+            # Exact lowest buffer without funding: margin_state rounds the
+            # buffer it reports and limits the funding total it accepts.
+            size, entry, rate = abs(a.position), a.average_entry, option.maintenance_rate
+            lowest = min(size*entry + a.position*(m.price - entry) - size*m.price*rate for m in fresh)
+            for f in now:
+                without = min(earlier_low, total - min(ZERO, posting(f.amount)))
+                if exiting or lowest + without <= 0:
+                    uncertain[f.source_id] = f
         elif not report:
             return
-        else:
-            total = sum((posting(f.amount) for f in waiting), a.funding)
-            if state:
-                result = "SAFE"
-                if total != low:
-                    state = assess(mark, total)
+        confirmed = sum((posting(f.amount) for f in waiting if f.source_id not in uncertain), a.funding)
+        if state and not worst:
+            result = "SAFE"
+            if confirmed != low:
+                state = assess(mark, confirmed)
         data = dict(result=result, **position, mark=mark and mark.price, mark_id=mark and mark.source_id,
-                    mark_time=mark and mark.event_time, funding=total,
+                    mark_time=mark and mark.event_time, assumed_funding=low if worst else confirmed,
+                    confirmed_funding=confirmed,
                     equity=state and state.isolated_equity, maintenance=state and state.maintenance_margin,
                     buffer=state and state.buffer)
         self.trace.insert(index, Trace(self.clock, "MARGIN", data))
         if worst:
-            return mark.source_id
+            return mark.source_id, uncertain
 
     def decide(self, r):
         b, c = r.bar, self.cfg
@@ -641,11 +650,17 @@ class _State:
             self.account.apply(event)
             self.log("FUNDING", event_id=event.event_id, cash=self.account.cash, **info)
 
-    def post_due(self):
+    def post_due(self, breach):
+        mark_id, uncertain = breach or (None, {})
         # Preserve the trace order for simultaneous fill-time disputes.
         for f in sorted(self.settlements, key=lambda f: f.effective_at != self.entry):
-            self.settle(f)
+            if f.source_id not in uncertain:
+                self.settle(f)
         self.settlements.clear()
+        if breach:
+            self.unresolved("MARGIN", mark_id=mark_id)
+            for f in uncertain.values():
+                self.settle(f)
 
     def release(self, candidate=None):
         # Payments at or beyond a possible close need its actual ledger outcome.

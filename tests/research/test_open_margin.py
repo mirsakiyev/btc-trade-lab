@@ -2,11 +2,12 @@
 
 from dataclasses import replace
 from decimal import Decimal as D
+from fractions import Fraction
 from itertools import permutations, product
 from unittest.mock import call, patch
 
 from btclab.ledger import Funding
-from btclab.margin import margin_state
+from btclab.margin import MarginError, margin_state
 from btclab.research import Backfill, GapEnd, GapStart, Levels, Mark, PreTrade, ResearchRun, Settlement
 from .fixtures import C, M, ReplayCase, bar, gap, quote, repair, rows, signal, snapshot, trade
 from .pretrade_crash_child import CONFIG, MARK
@@ -23,6 +24,14 @@ HIT = (100000, 102000, 98000, 100000)
 MONITOR = "btclab.research.run.margin_state"
 PENDING = (250, "TRIGGER", dict(reason="STOP", trade_id="trade", order_id="r:exit",
                                 event_time=250, eligible_at=450))
+DUE = (300, "TRIGGER", dict(reason="STOP", trade_id="trade", order_id="r:exit",
+                            event_time=300, eligible_at=500))
+BEFORE_GAP = (119980, "TRIGGER", dict(reason="STOP", trade_id="trade", order_id="r:exit",
+                                      event_time=119980, eligible_at=120180))
+PENDING_GAP = (119990, "UNRESOLVED", dict(reason="PENDING_EXIT", source_id="lost",
+                                           interval=(119990, 119991), uncertain_from=119990))
+UNREPAIRED = (120100, "UNRESOLVED", dict(reason="UNREPAIRED", interval=(119990, 120000),
+                                         uncertain_from=119990))
 
 
 def mark(at, price, name="m"):
@@ -50,11 +59,12 @@ def opened(is_short, price=100000, config=OPTIONS, **changes):
 
 
 def check(short, at, result, m, funding, equity=None, maintenance=None, buffer=None,
-          *, qty=".10", price=100000):
+          *, qty=".10", price=100000, confirmed=None):
     return (at, "MARGIN", dict(
         result=result, side="short" if short else "long", quantity=D(qty), entry=D(price),
         mark=m and m.price, mark_id=m and m.source_id, mark_time=m and m.event_time,
-        funding=D(funding), equity=None if equity is None else D(equity),
+        assumed_funding=D(funding), confirmed_funding=D(funding if confirmed is None else confirmed),
+        equity=None if equity is None else D(equity),
         maintenance=None if maintenance is None else D(maintenance),
         buffer=None if buffer is None else D(buffer)))
 
@@ -65,10 +75,10 @@ def safe(short, m):
     return check(False, m.available_at, "SAFE", m, 0, 9800, 49, 9751)
 
 
-def breach(short, at, m):
+def breach(short, at, m, confirmed=None):
     if short:
-        return check(True, at, "BREACH", m, "-.50", "99.50", "99.50", 0)
-    return check(False, at, "BREACH", m, -9751, 49, 49, 0)
+        return check(True, at, "BREACH", m, "-.50", "99.50", "99.50", 0, confirmed=confirmed)
+    return check(False, at, "BREACH", m, -9751, 49, 49, 0, confirmed=confirmed)
 
 
 def frozen(at, name="m", earliest=None):
@@ -87,6 +97,33 @@ def adverse(short, at):
     m = mark(at, 200000 if short else 98000)
     result = check(True, at, "BREACH", m, 0, 0, 100, -100) if short else breach(False, at, m)
     return m, result
+
+
+def near_limit(short):
+    r = opened(short)
+    if short:
+        return r, [], ()
+    r.process(payment(230, "-9750.50", "initial"))
+    return r, [check(False, 230, "SAFE", MARK, "-9750.50", "249.50", 50, "199.50")], (
+        posted("-9750.50", "initial"),)
+
+
+def half_buffer(short, m):
+    return safe(True, m) if short else check(False, m.available_at, "SAFE", m, "-9750.50", "49.50", 49, ".50")
+
+
+def mark_breach(short, m, *, debit=False, confirmed=None):
+    if short:
+        values = ("-.10", "-.10", 100, "-100.10") if debit else (0, 0, 100, -100)
+    else:
+        values = ("-9750.60", "-50.60", "48.50", "-99.10") if debit else ("-9750.50", "-50.50", "48.50", -99)
+    return check(short, m.available_at, "BREACH", m, *values, confirmed=confirmed)
+
+
+def uncertain(f, start, at=None, end=None):
+    return (at or f.available_at, "EXCLUDED", dict(
+        reason="UNRESOLVED" if end is None else "FILL_TIME", exposure="UNCERTAIN", interval=(start, end),
+        source_id=f.source_id, effective_at=f.effective_at, amount=f.amount))
 
 
 class OpenMargin(ReplayCase):
@@ -191,9 +228,11 @@ class OpenMargin(ReplayCase):
                         checks.append(check(True, at, "BREACH", last, 0, 99, "99.505", "-.505") if short else
                                       check(False, at, "BREACH", last, "-9750.5", "48.5", "48.995", "-.495"))
                     r.advance(at)
-                    cash = (10000 if short else "249.50") if when == "none" else (10001 if short else "250.50")
-                    if when != "none":
+                    cash = (10001 if short else "250.50") if when == "prior" else (10000 if short else "249.50")
+                    if when == "prior":
                         events.append(posted(1))
+                    if when in ("together", "reversed"):
+                        self.assertEqual(rows(r, "EXCLUDED"), [uncertain(payment(300, 1), 300)])
                     self.holding(r, short, checks, cash, *events,
                                  issues=() if when == "prior" else (frozen(at, "last-mark"),))
 
@@ -354,10 +393,16 @@ class OpenMargin(ReplayCase):
                         for record in order:
                             r.process(record)
                         r.advance(450)
+                        tied = effective == 450
                         self.assertEqual([t.kind for t in r.trace if t.time == 450],
+                                         ["MARGIN", "UNRESOLVED", "EXCLUDED"] if tied else
                                          ["MARGIN", "FUNDING", "UNRESOLVED"])
-                        self.holding(r, short, [safe(short, m), breach(short, 450, m)], cash,
-                                     posted(amount), pending=PENDING, issues=(frozen(450),))
+                        if tied:
+                            self.assertEqual(rows(r, "EXCLUDED"), [uncertain(payment(450, amount), 450)])
+                        last = breach(short, 450, m, confirmed=0 if tied else None)
+                        events = () if tied else (posted(amount),)
+                        self.holding(r, short, [safe(short, m), last], 10000 if tied else cash,
+                                     *events, pending=PENDING, issues=(frozen(450),))
 
     def test_first_usable_quote_after_eligibility_can_still_be_vetoed(self):
         for short, stop, side, price, amount, cash in SIDES:
@@ -366,8 +411,8 @@ class OpenMargin(ReplayCase):
                     r = opened(short)
                     if debit:
                         m = mark(440, price)
-                        checks, events = [safe(short, m)], (posted(amount),)
-                        record, result = payment(460, amount), breach(short, 460, m)
+                        checks, events = [safe(short, m)], ()
+                        record, result = payment(460, amount), breach(short, 460, m, confirmed=0)
                     else:
                         checks, events = funded_long(r, short)
                         record, result = adverse(short, 460)
@@ -378,7 +423,9 @@ class OpenMargin(ReplayCase):
                     r.process(quote(460, stop, side, name="exit"))
                     r.process(record)
                     r.advance(460)
-                    self.holding(r, short, checks + [result], cash if debit or not short else 10000,
+                    if debit:
+                        self.assertEqual(rows(r, "EXCLUDED"), [uncertain(record, 460)])
+                    self.holding(r, short, checks + [result], 10000 if debit or short else cash,
                                  *events, pending=PENDING, issues=(frozen(460),))
 
     def test_exit_time_payment_is_excluded_from_passed_checks(self):
@@ -565,8 +612,14 @@ class OpenMargin(ReplayCase):
                         events = (posted(1, "credit"), posted(amount))
                         if order[0] is not credit:
                             events = events[::-1]
-                        self.holding(r, short, [safe(short, m), breach(short, 310, m)],
-                                     "10000.50" if short else 250, *events, issues=(frozen(310),))
+                        if effective == 310:
+                            self.assertEqual(rows(r, "EXCLUDED"), [uncertain(credit, 310)])
+                            events = (posted(amount),)
+                            cash, last = "9999.50" if short else 249, breach(short, 310, m)
+                        else:
+                            cash = "10000.50" if short else 250
+                            last = breach(short, 310, m, confirmed=".50" if short else -9750)
+                        self.holding(r, short, [safe(short, m), last], cash, *events, issues=(frozen(310),))
 
     def test_late_payments_around_breach_with_or_without_trigger(self):
         for short, stop, _, price, amount, _ in SIDES:
@@ -794,9 +847,14 @@ class OpenMargin(ReplayCase):
                     r.process(payment(120002, amount, effective=90000))
                     r.process(payment(120002, 1, "credit", 59999 if early else 120002))
                     repair(r, bar(prices=QUIET), at=120002)
-                    self.holding(r, short, [safe(short, m), breach(short, 120002, m)],
-                                 "10000.50" if short else 250, posted(amount), posted(1, "credit"),
-                                 issues=(frozen(120002),))
+                    if early:
+                        last = breach(short, 120002, m, confirmed=".50" if short else -9750)
+                        cash, events = "10000.50" if short else 250, (posted(amount), posted(1, "credit"))
+                    else:
+                        self.assertEqual(rows(r, "EXCLUDED"), [uncertain(payment(120002, 1, "credit"), 120002)])
+                        last = breach(short, 120002, m)
+                        cash, events = "9999.50" if short else 249, (posted(amount),)
+                    self.holding(r, short, [safe(short, m), last], cash, *events, issues=(frozen(120002),))
 
     def test_repair_orders_released_payments_and_waiting_debits_by_effective_time(self):
         for short, _, _, price, amount, _ in SIDES:
@@ -828,7 +886,7 @@ class OpenMargin(ReplayCase):
                     events = (posted(1, "credit"), posted(amount))
                     if received == 90000 and debit < credit:
                         events = events[::-1]
-                    last = breach(short, 120002, m)
+                    last = breach(short, 120002, m, confirmed=".50" if short else -9750)
                     if passed:
                         last = (check(True, 120002, "SAFE", m, ".5", "100.5", "99.5", 1) if short else
                                 check(False, 120002, "SAFE", m, -9750, 50, 49, 1))
@@ -1063,15 +1121,17 @@ class OpenMargin(ReplayCase):
         for short, stop, _, price, amount, _ in SIDES:
             m = mark(120001, price)
             cases = (
-                ((1,), amount, "10000.50" if short else 250,
+                ((1,), amount, "10000.50" if short else 250, ".50" if short else -9750,
                  (1, 101, "99.5", "1.5") if short else (1, 9801, 49, 9752)),
                 ((1, "-.25"), "-.25" if short else "-9750.75", "10000.50" if short else 250,
+                 ".50" if short else -9750,
                  (".75", "100.75", "99.5", "1.25") if short else (".75", "9800.75", 49, "9751.75")),
                 ((".000000015",), amount, "9999.50000002" if short else "249.00000002",
+                 "-.49999998" if short else "-9750.99999998",
                  (".00000002", "100.00000002", "99.5", ".50000002") if short else
                  (".00000002", "9800.00000002", 49, "9751.00000002")),
             )
-            for (ordinary, held, cash, passed), advance in product(cases, (False, True)):
+            for (ordinary, held, cash, confirmed, passed), advance in product(cases, (False, True)):
                 with self.subTest(short=short, ordinary=ordinary, advance=advance):
                     r = opened(short)
                     r.process(trade(119980, stop))
@@ -1088,7 +1148,7 @@ class OpenMargin(ReplayCase):
                     r.advance(120101)
                     self.assertEqual(r.cash, D(cash))
                     self.assertEqual(rows(r, "MARGIN"), [safe(short, m), check(short, 120100, "SAFE", m, *passed),
-                                                         breach(short, 120100, m)])
+                                                         breach(short, 120100, m, confirmed=confirmed)])
                     self.assertEqual([t for t in rows(r, "UNRESOLVED") if t.data["reason"] == "MARGIN"],
                                      [frozen(120100, earliest=119990)])
                     self.assertEqual(r.position, D("-.10" if short else ".10"))
@@ -1161,7 +1221,9 @@ class OpenMargin(ReplayCase):
                     else:
                         r.advance(at)
 
-                    expected = check(short, at, result, m, *(sell if short else buy), qty=".05", price=fill)
+                    confirmed = ("-.20" if short else "-4850.70") if cause in ("debit", "both") else None
+                    expected = check(short, at, result, m, *(sell if short else buy),
+                                     qty=".05", price=fill, confirmed=confirmed)
                     self.assertEqual(rows(r, "MARGIN")[-1], expected)
                     flat = exit_quote and result != "BREACH"
                     self.assertEqual(r.position, 0 if flat else D("-.05" if short else ".05"))
@@ -1197,7 +1259,8 @@ class OpenMargin(ReplayCase):
                     self.assertEqual(r.account.events, (entry(short, qty=".10"), posted(amounts[0], "f0"),
                                                         posted(amounts[1], "f1"), posted(2, "f2")))
                     if amounts[0] == amount:
-                        self.assertEqual(rows(r, "MARGIN"), [safe(short, m), breach(short, 120100, m)])
+                        last = breach(short, 120100, m, confirmed="2.50" if short else -9748)
+                        self.assertEqual(rows(r, "MARGIN"), [safe(short, m), last])
                         self.assertEqual(rows(r, "UNRESOLVED")[-1], frozen(120100, earliest=119990))
                     else:
                         values = ("2.50", "102.50", "99.50", 3) if short else (-9748, 52, 49, 3)
@@ -1267,3 +1330,703 @@ class OpenMargin(ReplayCase):
                         self.assertEqual(rows(r, "MARGIN"), checks)
                         self.check_exit(r, short, "STOP", stop, 0, "9799.51" if short else "49.01",
                                         rate=0, entry_fee=0, minute=None, at=120002)
+
+    def test_owner_cases_at_a_due_exit(self):
+        for short, stop, side, price, *_ in SIDES:
+            for at, amount, cash in ((499, "-.50", "9999.50" if short else 249),
+                                     (500, "-.50", 10000 if short else "249.50"),
+                                     (500, "-.49", 9800 if short else "49.50")):
+                with self.subTest(short=short, at=at, amount=amount):
+                    r, checks, events = near_limit(short)
+                    r.process(trade(300, stop))
+                    m = mark(490, price)
+                    r.process(m)
+                    f = payment(at, amount)
+                    r.process(f)
+                    r.process(quote(500, stop, side, name="exit"))
+                    r.advance(500)
+                    self.assertEqual(r.cash, D(cash))
+                    self.duplicate(r, f)
+                    self.assertEqual(rows(r, "EXIT_BLOCKED"), [])
+                    checks.append(half_buffer(short, m))
+                    if amount == "-.49":
+                        self.assertEqual(rows(r, "MARGIN"), checks)
+                        self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 500, end=501)])
+                        self.assertEqual(rows(r, "UNRESOLVED"), [(500, "UNRESOLVED", dict(
+                            reason="FUNDING", interval=(500, 501), uncertain_from=500, source_id="f"))])
+                        self.assertEqual(r.account.events, (entry(short, qty=".10"), *events,
+                                                            reduction(short, stop, ".10")))
+                        self.assertEqual((r.position, r.pending_exit, r.status), (0, None, "UNRESOLVED"))
+                    else:
+                        if at == 499:
+                            events += (posted("-.50"),)
+                            checks.append(breach(short, 499, m))
+                        else:
+                            checks.append(breach(short, 500, m, confirmed=0 if short else "-9750.50"))
+                        self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 500)] if at == 500 else [])
+                        self.holding(r, short, checks, cash, *events, pending=DUE, issues=(frozen(at),))
+
+    def test_each_payment_of_the_breaching_millisecond_is_judged_alone(self):
+        for short, _, _, price, *_ in SIDES:
+            m = mark(490, price)
+            better = mark(500, 150000 if short else 100000, "better")
+            bad = mark(500, 200000 if short else 97000, "bad")
+            replacement = mark(500, 100000, "replacement")
+            a, b = payment(500, "-.50", "a"), payment(500, "-.10", "b")
+            x, y, z = (payment(500, "-.30", name) for name in "xyz")
+            credit = payment(500, 1, "c")
+            none = (0, 10000) if short else ("-9750.50", "249.50")
+            half = ("-.50", "9999.50") if short else (-9751, 249)
+            both = ("-.60", "9999.40") if short else ("-9751.10", "248.90")
+            gain = (".50", "10000.50") if short else (-9750, 250)
+            fifty = ("-.50", "99.50", "99.50", 0) if short else (-9751, 49, 49, 0)
+            sixty = ("-.60", "99.40", "99.50", "-.10") if short else ("-9751.10", "48.90", 49, "-.10")
+            ninety = ("-.90", "99.10", "99.50", "-.40") if short else ("-9751.40", "48.60", 49, "-.40")
+            dollar = (-1, 99, "99.50", "-.50") if short else ("-9751.50", "48.50", 49, "-.50")
+            for records, certain, assumed, (confirmed, cash) in (
+                ((a,), "a", fifty, half),
+                ((x, y), "xy", sixty, both),
+                ((a, b), "a", sixty, half),
+                ((a, payment(500, "-.50", "d")), "", dollar, none),
+                ((x, y, z), "", ninety, none),
+                ((a, credit), "a", fifty, half),
+                ((a, replace(credit, effective_at=499)), "ac", fifty, gain),
+                ((replace(a, effective_at=499), b), "a", sixty, half),
+                ((replace(x, effective_at=499), y), "xy", sixty, both),
+                ((payment(500, "-.499999995", "a"), b), "a", sixty, half),
+                ((a, payment(500, "-.100000004", "b")), "a", sixty, half),
+                ((better, a), "a", fifty, half),
+                ((bad, replacement, b), "", None, none),
+            ):
+                for order in permutations(records):
+                    if bad in order and order.index(bad) > order.index(replacement):
+                        continue
+                    with self.subTest(short=short, order=order):
+                        r, checks, events = near_limit(short)
+                        r.process(m)
+                        for record in order:
+                            r.process(record)
+                        r.advance(500)
+                        payments = [f for f in order if isinstance(f, Settlement)]
+                        self.duplicate(r, payments[0])
+                        booked = [posted(f.amount, f.source_id) for f in payments if f.source_id in certain]
+                        excluded = [uncertain(f, 500) for f in payments if f.source_id not in certain]
+                        self.assertEqual(rows(r, "EXCLUDED"), excluded)
+                        self.assertEqual([t.kind for t in r.trace if t.time == 500],
+                                         ["MARGIN"] + ["FUNDING"]*len(booked) + ["UNRESOLVED"] +
+                                         ["EXCLUDED"]*len(excluded))
+                        last = (check(short, 500, "BREACH", m, *assumed, confirmed=confirmed) if assumed else
+                                mark_breach(short, bad, debit=True, confirmed=confirmed))
+                        self.holding(r, short, checks + [half_buffer(short, m), last], cash, *events, *booked,
+                                     issues=(frozen(500, "m" if assumed else "bad"),))
+
+    def test_breach_by_a_mark_alone_posts_only_earlier_payments(self):
+        for short, stop, side, *_ in SIDES:
+            initial, cash = (0, 10000) if short else ("-9750.50", "249.50")
+            debit = ("-.10", "9999.90") if short else ("-9750.60", "249.40")
+            credit = (".10", "10000.10") if short else ("-9750.40", "249.60")
+            for due, amount, effective, at in product((False, True), ("-.10", ".10"), (499, 500), (500, 501)):
+                with self.subTest(short=short, due=due, amount=amount, effective=effective, at=at):
+                    r, checks, events = near_limit(short)
+                    if due:
+                        r.process(trade(300, stop))
+                        r.process(quote(500, stop, side, name="exit"))
+                    m = mark(500, 200000 if short else 97000)
+                    f = payment(at, amount, effective=effective)
+                    r.process(m)
+                    r.process(f)
+                    r.advance(at)
+                    self.duplicate(r, f)
+                    confirmed, balance = initial, cash
+                    if effective == 499:
+                        events += (posted(amount),)
+                        confirmed, balance = debit if amount == "-.10" else credit
+                    self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 500)] if effective == 500 else [])
+                    last = mark_breach(short, m, debit=at == 500 and amount == "-.10",
+                                       confirmed=confirmed if at == 500 else initial)
+                    self.holding(r, short, checks + [last], balance, *events, pending=DUE if due else None,
+                                 issues=(frozen(500),))
+
+    def test_debit_at_a_due_exit_posts_if_no_exit_could_fill(self):
+        for short, stop, side, price, _, cash in SIDES:
+            for kind in ("absent", "withdrawn", "stale"):
+                with self.subTest(short=short, kind=kind):
+                    r, checks, events = near_limit(short)
+                    if kind == "stale":
+                        r.process(quote(240, stop, side, name="stale"))
+                    r.process(trade(300, stop))
+                    m = mark(490, price)
+                    r.process(m)
+                    if kind == "withdrawn":
+                        r.process(quote(499, stop, side, name="exit"))
+                        r.process(quote(500, None, side, None, name="withdrawn"))
+                    f = payment(500, "-.50")
+                    r.process(f)
+                    r.process(quote(501, stop, side, name="retry"))
+                    r.advance(501)
+                    self.duplicate(r, f)
+                    self.assertEqual(rows(r, "EXCLUDED"), [])
+                    self.holding(r, short, checks + [half_buffer(short, m), breach(short, 500, m)], cash,
+                                 *events, posted("-.50"), pending=DUE, issues=(frozen(500),))
+
+    def test_payment_effective_at_the_conclusion_or_the_repair(self):
+        for short, stop, _, price, _, cash in SIDES:
+            for conclude, reverse, amount in product((False, True), (False, True), ("-.10", 1, "-.30")):
+                if conclude and amount == "-.30":
+                    continue
+                with self.subTest(short=short, conclude=conclude, reverse=reverse, amount=amount):
+                    r, checks, events = near_limit(short)
+                    at = 120100 if conclude else 120002
+                    if conclude:
+                        r.process(trade(119980, stop))
+                    r.process(GapStart("lost", C, 119990 if conclude else M))
+                    held = "-.30" if amount == "-.30" else "-.50"
+                    r.process(payment(119995 if conclude else 90000, held, "held"))
+                    r.process(GapEnd("back", C, 120000))
+                    m = mark(120001, price)
+                    r.process(m)
+                    f = payment(at, amount)
+                    if conclude:
+                        r.process(f)
+                        if reverse:
+                            r.advance(at)
+                        r.conclude(at)
+                        issues = (PENDING_GAP, UNREPAIRED, frozen(at, earliest=119990))
+                    else:
+                        batch = Backfill("batch", C, at, (bar(prices=QUIET),))
+                        for record in ((batch, f) if reverse else (f, batch)):
+                            r.process(record)
+                        r.advance(at)
+                        issues = (frozen(at),)
+                    self.duplicate(r, f)
+                    events += (posted(held, "held"),)
+                    balance = cash
+                    if amount == "-.30":
+                        balance = "9999.40" if short else "248.90"
+                        events += (posted("-.30"),)
+                    self.assertEqual(rows(r, "EXCLUDED"), [] if amount == "-.30" else [uncertain(f, at)])
+                    if amount == 1:
+                        last = breach(short, at, m)
+                    else:
+                        values = ("-.60", "99.40", "99.50", "-.10") if short else ("-9751.10", "48.90", 49, "-.10")
+                        confirmed = None if amount == "-.30" else ("-.50" if short else -9751)
+                        last = check(short, at, "BREACH", m, *values, confirmed=confirmed)
+                    self.holding(r, short, checks + [half_buffer(short, m), last], balance, *events,
+                                 pending=BEFORE_GAP if conclude else None, issues=issues)
+
+            with self.subTest(short=short, before_repair=True):
+                r, checks, events = near_limit(short)
+                gap(r)
+                bad = mark(120001, 200000 if short else 97000)
+                r.process(bad)
+                r.process(payment(120001, "-.20", "held", 90000))
+                f = payment(120001, "-.10")
+                r.process(f)
+                repair(r, bar(prices=QUIET), at=120002)
+                self.duplicate(r, f)
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 120001, at=120002)])
+                self.holding(r, short, checks + [mark_breach(short, bad)], "9999.80" if short else "249.30",
+                             *events, posted("-.20", "held"), issues=(frozen(120001),))
+
+    def test_breach_keeps_an_earlier_first_possible_exit(self):
+        for short, stop, side, *_ in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(trade(250, stop))
+                r.process(quote(450, stop, side, ".09", name="small"))
+                m = mark(460, 200000 if short else 97000)
+                r.process(m)
+                f = payment(470, 1, effective=455)
+                r.process(f)
+                r.advance(470)
+                self.duplicate(r, f)
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 450)])
+                size = (450, "UNRESOLVED", dict(reason="SIZE", interval=(450, 451),
+                                                 uncertain_from=450, quote_id="small"))
+                self.holding(r, short, checks + [mark_breach(short, m)], 10000 if short else "249.50",
+                             *events, pending=PENDING, issues=(size, frozen(460, earliest=450)))
+
+    def test_crossing_after_a_breach_counts_from_its_own_minute(self):
+        for short, _, _, _, _, cash in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(GapStart("lost", C, M))
+                f = payment(60001, "-.50")
+                r.process(f)
+                r.process(GapEnd("back", C, 3*M))
+                m = mark(180001, 200000 if short else 97000)
+                r.process(m)
+                repair(r, bar(prices=QUIET), bar(2*M, HIT, "hit"), at=180002)
+                self.duplicate(r, f)
+                self.assertEqual(rows(r, "EXIT_BLOCKED"), [(180002, "EXIT_BLOCKED", dict(
+                    interval=(120000, 180000), order_id="r:exit", reason="STOP", bar_id="hit", minute=120000))])
+                self.assertEqual(rows(r, "EXCLUDED"), [])
+                self.holding(r, short, checks + [mark_breach(short, m)], cash, *events, posted("-.50"),
+                             issues=(frozen(180001),))
+
+    def test_crossing_after_a_breach_keeps_an_older_pending_exit(self):
+        for short, stop, _, _, _, cash in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(trade(59999, stop))
+                r.process(GapStart("lost", C, M))
+                f = payment(60001, "-.50")
+                r.process(f)
+                r.process(GapEnd("back", C, 2*M))
+                m = mark(120001, 200000 if short else 97000)
+                r.process(m)
+                repair(r, bar(prices=HIT), at=120002)
+                self.duplicate(r, f)
+                self.assertEqual(rows(r, "EXIT_BLOCKED"), [])
+                self.assertEqual(rows(r, "EXCLUDED"), [])
+                pending = (59999, "TRIGGER", dict(reason="STOP", trade_id="trade", order_id="r:exit",
+                                                  event_time=59999, eligible_at=60199))
+                issue = (60000, "UNRESOLVED", dict(reason="PENDING_EXIT", source_id="lost",
+                                                   interval=(60000, 60001), uncertain_from=60000))
+                self.holding(r, short, checks + [mark_breach(short, m)], cash, *events, posted("-.50"),
+                             pending=pending, issues=(issue, frozen(120001, earliest=60000)))
+
+    def test_conclude_after_a_breach_still_doubts_an_unrepaired_gap(self):
+        for short, *_ in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(GapStart("lost", C, M))
+                f = payment(60001, "-.50")
+                r.process(f)
+                r.process(GapEnd("back", C, 2*M))
+                m = mark(120001, 200000 if short else 97000)
+                r.process(m)
+                r.conclude(120100)
+                self.duplicate(r, f)
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 60000, at=120100)])
+                issue = (120100, "UNRESOLVED", dict(reason="UNREPAIRED", interval=(60000, 120000),
+                                                    uncertain_from=60000))
+                self.holding(r, short, checks + [mark_breach(short, m)], 10000 if short else "249.50",
+                             *events, issues=(frozen(120001), issue))
+
+    def test_ordinary_debit_counts_with_a_released_debit(self):
+        for short, stop, side, price, _, cash in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(GapStart("lost", C, M))
+                r.process(payment(90000, "-.25", "held"))
+                r.process(GapEnd("back", C, 2*M))
+                m = mark(120001, price)
+                r.process(m)
+                f = payment(120002, "-.25", effective=59999)
+                r.process(f)
+                repair(r, bar(prices=QUIET), at=120002)
+                self.duplicate(r, f)
+                before = r.trace
+                r.process(trade(120003, stop))
+                r.process(quote(120203, stop, side, name="exit"))
+                r.advance(120203)
+                self.assertEqual(r.trace, before)
+                self.assertEqual(rows(r, "EXCLUDED"), [])
+                self.holding(r, short, checks + [half_buffer(short, m), breach(short, 120002, m)], cash,
+                             *events, posted("-.25", "held"), posted("-.25"), issues=(frozen(120002),))
+
+    def test_debits_before_and_at_the_exit_time_count_together(self):
+        for short, stop, side, price, *_ in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(trade(250, stop))
+                m = mark(440, price)
+                r.process(m)
+                r.process(payment(450, "-.25", "early", 449))
+                f = payment(450, "-.25")
+                r.process(f)
+                r.process(quote(450, stop, side, name="exit"))
+                r.advance(450)
+                self.duplicate(r, f)
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 450)])
+                self.assertEqual([t.kind for t in r.trace if t.time == 450],
+                                 ["MARGIN", "FUNDING", "UNRESOLVED", "EXCLUDED"])
+                last = breach(short, 450, m, confirmed="-.25" if short else "-9750.75")
+                self.holding(r, short, checks + [half_buffer(short, m), last], "9999.75" if short else "249.25",
+                             *events, posted("-.25", "early"), pending=PENDING, issues=(frozen(450),))
+
+    def test_conclude_counts_debits_first_at_equal_effective_times(self):
+        for short, stop, _, price, *_ in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(trade(119980, stop))
+                r.process(GapStart("lost", C, 119990))
+                r.process(payment(119995, 1, "a"))
+                r.process(payment(119995, "-.50", "b"))
+                r.process(GapEnd("back", C, 120000))
+                m = mark(120001, price)
+                r.process(m)
+                r.conclude(120100)
+                f = payment(120101, 2, effective=120100)
+                r.process(f)
+                r.advance(120101)
+                self.duplicate(r, f)
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 120100)])
+                last = breach(short, 120100, m, confirmed=".50" if short else -9750)
+                self.holding(r, short, checks + [half_buffer(short, m), last], "10000.50" if short else 250,
+                             *events, posted(1, "a"), posted("-.50", "b"), pending=BEFORE_GAP,
+                             issues=(PENDING_GAP, UNREPAIRED, frozen(120100, earliest=119990)))
+
+    def test_vetoed_estimate_keeps_the_current_mark(self):
+        for short, stop, *_ in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(GapStart("lost", C, M))
+                f = payment(90000, 1)
+                r.process(f)
+                r.process(GapEnd("back", C, 2*M))
+                m = mark(120000, 200000 if short else 97000)
+                r.process(m)
+                repair(r, bar(prices=HIT))
+                self.duplicate(r, f)
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 60000, at=120000, end=120000)])
+                self.assertEqual(rows(r, "MARGIN"), checks + [mark_breach(short, m)])
+                self.assertEqual(rows(r, "UNRESOLVED"), [(120000, "UNRESOLVED", dict(
+                    reason="FUNDING", interval=(60000, 120000), uncertain_from=60000, source_id="f")),
+                    frozen(120000, earliest=60000)])
+                self.assertEqual(r.account.events, (entry(short, qty=".10"), *events))
+                self.assertEqual((r.cash, r.position, r.pending_exit, r.protection, r.status),
+                                 (D(10000 if short else "249.50"), D("-.10" if short else ".10"),
+                                  None, Levels(stop), "UNRESOLVED"))
+
+    # A long breaches only with negative funding. Removing one debit below 1E19 stays in range.
+    def test_extreme_funding_at_a_due_exit_still_freezes(self):
+        r = opened(True)
+        r.process(trade(300, 102000))
+        r.process(payment(400, "6E18", "c1"))
+        r.process(payment(401, "4E18", "c2"))
+        m = mark(500, 200000)
+        f = payment(500, "-9999999999999999999")
+        r.process(m)
+        r.process(quote(500, 102000, "ask", 1, name="exit"))
+        r.process(f)
+        r.advance(500)
+        self.duplicate(r, f)
+        checks = [check(True, 400, "STALE_MARK", MARK, "6E18"),
+                  check(True, 401, "STALE_MARK", MARK, "1E19"),
+                  check(True, 500, "BREACH", m, 1, 1, 100, -99, confirmed="1E19")]
+        self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 500)])
+        self.holding(r, True, checks, 10000000000000010000, posted("6E18", "c1"), posted("4E18", "c2"),
+                     issues=(frozen(500),), pending=DUE)
+
+    def test_extreme_funding_with_a_needed_debit_still_freezes(self):
+        r = opened(True)
+        r.process(payment(400, "6E18", "c1"))
+        r.process(payment(401, "4E18", "c2"))
+        m = mark(500, 200000)
+        f = payment(500, "-9999999999999999999")
+        r.process(m)
+        r.process(f)
+        r.advance(500)
+        self.duplicate(r, f)
+        checks = [check(True, 400, "STALE_MARK", MARK, "6E18"),
+                  check(True, 401, "STALE_MARK", MARK, "1E19"),
+                  check(True, 500, "BREACH", m, 1, 1, 100, -99)]
+        self.assertEqual(rows(r, "EXCLUDED"), [])
+        self.holding(r, True, checks, 10001, posted("6E18", "c1"), posted("4E18", "c2"),
+                     posted("-9999999999999999999"), issues=(frozen(500),))
+
+    def test_released_minimum_before_a_credit_keeps_the_next_debit_uncertain(self):
+        for (short, stop, _, price, *_), conclude in product(SIDES, (False, True)):
+            with self.subTest(short=short, conclude=conclude):
+                r, checks, events = near_limit(short)
+                if conclude:
+                    r.process(trade(119980, stop))
+                r.process(GapStart("lost", C, 119990 if conclude else M))
+                r.process(payment(119995 if conclude else 90000, "-.50", "held"))
+                r.process(payment(119996 if conclude else 90001, 1, "credit"))
+                r.process(GapEnd("back", C, 120000))
+                m = mark(120001, price)
+                r.process(m)
+                at = 120100 if conclude else 120002
+                f = payment(at, "-.10")
+                r.process(f)
+                if conclude:
+                    r.conclude(at)
+                    issues = (PENDING_GAP, UNREPAIRED, frozen(at, earliest=119990))
+                else:
+                    repair(r, bar(prices=QUIET), at=at)
+                    issues = (frozen(at),)
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, at)])
+                last = breach(short, at, m, confirmed=".50" if short else -9750)
+                self.holding(r, short, checks + [half_buffer(short, m), last], "10000.50" if short else 250,
+                             *events, posted("-.50", "held"), posted(1, "credit"),
+                             pending=BEFORE_GAP if conclude else None, issues=issues)
+
+    def test_stale_adverse_mark_cannot_make_a_needed_debit_uncertain(self):
+        for short, _, _, price, _, cash in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(Mark("stale", C, 240, 500, 200000 if short else 97000))
+                m = Mark("fresh", C, 495, 500, price)
+                r.process(m)
+                r.process(payment(500, "-.50"))
+                r.advance(500)
+                self.assertEqual(rows(r, "EXCLUDED"), [])
+                self.holding(r, short, checks + [breach(short, 500, m)], cash, *events, posted("-.50"),
+                             issues=(frozen(500, "fresh"),))
+
+    def test_only_the_needed_debit_of_three_posts_in_every_order(self):
+        a = payment(500, "-.30", "a")
+        b, c = payment(500, "-.20", "b"), payment(500, "-.20", "c")
+        for (short, _, _, price, *_), order in product(SIDES, permutations((a, b, c))):
+            with self.subTest(short=short, order=order):
+                r, checks, events = near_limit(short)
+                m = mark(490, price)
+                r.process(m)
+                for f in order:
+                    r.process(f)
+                r.advance(500)
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 500) for f in order if f is not a])
+                last = (check(True, 500, "BREACH", m, "-.70", "99.30", "99.50", "-.20", confirmed="-.30")
+                        if short else check(False, 500, "BREACH", m, "-9751.20", "48.80", 49, "-.20",
+                                            confirmed="-9750.80"))
+                self.holding(r, short, checks + [half_buffer(short, m), last], "9999.70" if short else "249.20",
+                             *events, posted("-.30", "a"), issues=(frozen(500),))
+
+    def test_both_debits_at_a_due_exit_are_assumed_and_uncertain(self):
+        for short, stop, side, price, *_ in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(trade(300, stop))
+                m = mark(490, price)
+                r.process(m)
+                a, b = payment(500, "-.25", "a"), payment(500, "-.25", "b")
+                r.process(a)
+                r.process(b)
+                r.process(quote(500, stop, side, name="exit"))
+                r.advance(500)
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(a, 500), uncertain(b, 500)])
+                last = breach(short, 500, m, confirmed=0 if short else "-9750.50")
+                self.holding(r, short, checks + [half_buffer(short, m), last], 10000 if short else "249.50",
+                             *events, pending=DUE, issues=(frozen(500),))
+
+    def test_conclude_posts_both_debits_when_the_breach_needs_both(self):
+        for (short, stop, _, price, *_), advance in product(SIDES, (False, True)):
+            with self.subTest(short=short, advance=advance):
+                r, checks, events = near_limit(short)
+                r.process(trade(119980, stop))
+                r.process(GapStart("lost", C, 119990))
+                r.process(payment(119995, "-.30", "held"))
+                r.process(GapEnd("back", C, 120000))
+                m = mark(120001, price)
+                r.process(m)
+                r.process(payment(120100, "-.30"))
+                if advance:
+                    r.advance(120100)
+                r.conclude(120100)
+                self.assertEqual(rows(r, "EXCLUDED"), [])
+                values = ("-.60", "99.40", "99.50", "-.10") if short else ("-9751.10", "48.90", 49, "-.10")
+                last = check(short, 120100, "BREACH", m, *values)
+                self.holding(r, short, checks + [half_buffer(short, m), last], "9999.40" if short else "248.90",
+                             *events, posted("-.30", "held"), posted("-.30"), pending=BEFORE_GAP,
+                             issues=(PENDING_GAP, UNREPAIRED, frozen(120100, earliest=119990)))
+
+    def test_payments_rounding_to_zero_do_not_post_at_breach(self):
+        for short, _, _, price, _, cash in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                m = mark(490, price)
+                r.process(m)
+                r.process(payment(500, "-.50"))
+                r.process(payment(500, 0, "zero"))
+                r.process(payment(500, "-.000000005", "tiny"))
+                r.advance(500)
+                self.holding(r, short, checks + [half_buffer(short, m), breach(short, 500, m)], cash,
+                             *events, posted("-.50"), issues=(frozen(500),))
+
+    def test_each_payment_rounding_to_zero_has_an_exclusion_at_breach(self):
+        for short, _, _, price, _, cash in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                m = mark(490, price)
+                r.process(m)
+                zero, tiny = payment(500, 0, "zero"), payment(500, "-.000000005", "tiny")
+                r.process(payment(500, "-.50"))
+                r.process(zero)
+                r.process(tiny)
+                r.advance(500)
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(zero, 500), uncertain(tiny, 500)])
+                self.holding(r, short, checks + [half_buffer(short, m), breach(short, 500, m)], cash,
+                             *events, posted("-.50"), issues=(frozen(500),))
+
+    def test_new_mark_records_safe_before_an_exit_with_two_payment_ties(self):
+        for short, stop, side, price, *_ in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                r.process(trade(300, stop))
+                m, new = mark(490, price), mark(500, price, "new")
+                r.process(m)
+                r.process(new)
+                a, b = payment(500, "-.20", "a"), payment(500, "-.20", "b")
+                r.process(a)
+                r.process(b)
+                r.process(quote(500, stop, side, name="exit"))
+                r.advance(500)
+                self.assertEqual(rows(r, "MARGIN"), checks + [half_buffer(short, m), half_buffer(short, new)])
+                self.assertEqual([t.kind for t in r.trace if t.time == 500],
+                                 ["MARGIN", "FILL", "EXCLUDED", "UNRESOLVED", "EXCLUDED", "UNRESOLVED"])
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(a, 500, end=501), uncertain(b, 500, end=501)])
+                self.assertEqual(rows(r, "UNRESOLVED"), [(500, "UNRESOLVED", dict(
+                    reason="FUNDING", interval=(500, 501), uncertain_from=500, source_id=name))
+                    for name in ("a", "b")])
+                self.assertEqual(rows(r, "TRIGGER"), [DUE])
+                self.assertEqual(r.account.events, (entry(short, qty=".10"), *events, reduction(short, stop, ".10")))
+                self.assertEqual((r.cash, r.position, r.protection, r.pending_exit, r.status),
+                                 (D(9800 if short else "49.50"), 0, None, None, "UNRESOLVED"))
+
+    def test_breach_confirmed_funding_keeps_ledger_scale(self):
+        for (short, stop, side, price, _, cash), case in product(SIDES, ("posted", "uncertain", "credit")):
+            with self.subTest(short=short, case=case):
+                r, checks, events = near_limit(short)
+                due = case == "uncertain"
+                if due:
+                    r.process(trade(300, stop))
+                m = mark(490, price)
+                r.process(m)
+                if case == "credit":
+                    r.process(payment(500, 1, "credit", 499))
+                f = payment(500, "-.50")
+                r.process(f)
+                if due:
+                    r.process(quote(500, stop, side, name="exit"))
+                r.advance(500)
+                last = rows(r, "MARGIN")[-1]
+                self.assertEqual(str(last.data["confirmed_funding"]), str(r.account.funding))
+                self.assertEqual(rows(r, "EXCLUDED"), [uncertain(f, 500)] if due else [])
+                if due:
+                    cash = 10000 if short else "249.50"
+                    confirmed = 0 if short else "-9750.50"
+                elif case == "credit":
+                    cash = "10000.50" if short else 250
+                    confirmed = ".50" if short else -9750
+                    events += (posted(1, "credit"), posted("-.50"))
+                else:
+                    confirmed = "-.50" if short else -9751
+                    events += (posted("-.50"),)
+                checks += [half_buffer(short, m), breach(short, 500, m, confirmed=confirmed)]
+                self.holding(r, short, checks, cash, *events, pending=DUE if due else None, issues=(frozen(500),))
+
+    def test_needed_debit_posts_when_rounding_hides_the_remainder(self):
+        qty = "0.050000000000000001"
+        r = opened(False, quantity=qty, quantity_step="1E-18")
+        m = mark(490, "99999.99999999999800000000000000004")
+        r.process(m)
+        r.process(payment(499, -4975, "first"))
+        r.process(payment(500, -2000))
+        r.advance(500)
+        self.assertEqual(r.cash, 3025)
+        maintenance = "25.0000000000000000000000000000000000000000000000002"
+        checks = [
+            check(False, 490, "SAFE", m, 0, 5000, maintenance, 4975, qty=qty),
+            check(False, 499, "SAFE", m, -4975, "25.00000000000000000000000000000000000000000000004",
+                  maintenance, "3.98E-47", qty=qty),
+            check(False, 500, "BREACH", m, -6975, -1975, maintenance, -2000, qty=qty),
+        ]
+        self.assertEqual(rows(r, "EXCLUDED"), [])
+        self.holding(r, False, checks, 3025, posted(-4975, "first"), posted(-2000),
+                     issues=(frozen(500),), qty=qty)
+
+    def test_payment_need_is_exact_around_zero(self):
+        q, rate = Fraction(".0001"), Fraction(".005")
+        for short, funding, prices in (
+            (True, "-.0005", ("198999.9999999999999999999999999999", "199000",
+                              "199000.0000000000000000000000000001")),
+            (False, "-9.751", ("98000.00000000000000000000000000001", "98000",
+                               "97999.99999999999999999999999999999")),
+        ):
+            for price, sign in zip(prices, (1, 0, -1)):
+                p = Fraction(price)
+                rest = (2*q*100000 - q*p*(1+rate) if short else q*p*(1-rate)) + Fraction(funding)
+                self.assertEqual((rest > 0) - (rest < 0), sign)
+
+            above, zero, below = prices
+            for order in ((above,), (zero,), (below,), (above, zero), (zero, above),
+                          (above, below), (below, above)):
+                with self.subTest(short=short, order=order):
+                    r = opened(short, quantity=".0001")
+                    r.process(payment(230, funding, "initial"))
+                    for i, price in enumerate(order):
+                        r.process(mark(500, price, f"m{i}"))
+                    f = payment(500, "-9E18")
+                    r.process(f)
+                    r.advance(500)
+                    needed = order == (above,)
+                    assumed = D(funding) - D("9E18")
+                    confirmed = assumed if needed else D(funding)
+                    self.assertEqual(r.cash, 10000 + confirmed)
+                    events = (entry(short, qty=".0001"), posted(funding, "initial"))
+                    if needed:
+                        events += (posted("-9E18"),)
+                    self.assertEqual(r.account.events, events)
+                    self.assertEqual(rows(r, "EXCLUDED"), [] if needed else [uncertain(f, 500)])
+                    last = rows(r, "MARGIN")[-1]
+                    self.assertEqual((last.time, last.data["result"], last.data["buffer"]),
+                                     (500, "BREACH", D("-9E18")))
+                    self.assertEqual((last.data["assumed_funding"], last.data["confirmed_funding"]),
+                                     (assumed, confirmed))
+                    self.assertEqual(rows(r, "UNRESOLVED"), [frozen(500, "m0")])
+
+    def test_equal_breaches_name_the_first_mark(self):
+        for short, *_ in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                price = 200000 if short else 97000
+                one = mark(500, price, "one")
+                r.process(one)
+                r.process(mark(500, price, "two"))
+                r.advance(500)
+                self.holding(r, short, checks + [mark_breach(short, one)], 10000 if short else "249.50",
+                             *events, issues=(frozen(500, "one"),))
+
+    def test_debit_decision_keeps_precision_beyond_eight_places(self):
+        for short, price, before, after, cash in (
+            (True, "198999.99999999", (0, "100.000000001", "99.499999999995", ".500000001005"),
+             ("-.60", "99.400000001", "99.499999999995", "-.099999998995"), "9999.40"),
+            (False, "98000.00000001", ("-9750.50", "49.500000001", "49.000000000005", ".500000000995"),
+             ("-9751.10", "48.900000001", "49.000000000005", "-.099999999005"), "248.90"),
+        ):
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                m = mark(490, price)
+                r.process(m)
+                r.process(payment(500, "-.50", "first"))
+                r.process(payment(500, "-.10"))
+                r.advance(500)
+                checks.append(check(short, 490, "SAFE", m, *before))
+                checks.append(check(short, 500, "BREACH", m, *after))
+                self.assertEqual(rows(r, "EXCLUDED"), [])
+                self.holding(r, short, checks, cash, *events, posted("-.50", "first"), posted("-.10"),
+                             issues=(frozen(500),))
+
+    def test_out_of_range_confirmed_funding_rejects_both_attempts(self):
+        for short, _, _, price, *_ in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                m = mark(490, price)
+                r.process(m)
+                r.process(payment(500, "6E18", "c1"))
+                r.process(payment(500, "5E18", "c2"))
+                self.holding(r, short, checks + [half_buffer(short, m)], 10000 if short else "249.50", *events)
+                before = snapshot(r)
+                for _ in range(2):
+                    with self.assertRaises(MarginError):
+                        r.advance(500)
+                    self.assertEqual(snapshot(r), before)
+
+    def test_mark_at_1e18_is_checked(self):
+        for short, *_ in SIDES:
+            with self.subTest(short=short):
+                r, checks, events = near_limit(short)
+                m = mark(500, "1E18")
+                r.process(m)
+                r.advance(500)
+                if short:
+                    checks.append(check(True, 500, "BREACH", m, 0, -99999999999980000, "5E14",
+                                        -100499999999980000))
+                    self.holding(r, True, checks, 10000, *events, issues=(frozen(500),))
+                else:
+                    checks.append(check(False, 500, "SAFE", m, "-9750.50", "99999999999990249.50",
+                                        "5E14", "99499999999990249.50"))
+                    self.holding(r, False, checks, "249.50", *events)
