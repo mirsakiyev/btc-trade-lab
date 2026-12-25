@@ -39,6 +39,8 @@ class _PendingExit(NamedTuple):
     eligible_at: int
 
     def source(self):
+        if self.reason == "REVERSAL":
+            return {"reversal_id": self.source_id}
         key = "request_id" if self.reason == "STRATEGY" else "trade_id"
         return {key: self.source_id}
 
@@ -136,6 +138,8 @@ class _State:
         self.coverage = self.pending_repair = self.pending_at_gap = None
         self.second_start = self.pending_gap = None
         self.signal = self.levels = self.approval = self.pending = None
+        self.reversal = None
+        self.last_fills, self.fills_at_reversal = {}, {}
         self.create = self.attempt = self.entry = self.exit_window = None
         self.closed, self.number, self.funding = [], 0, ZERO
         self.attempt_id = run_id
@@ -187,6 +191,10 @@ class _State:
         self.uncertain = cutoff if self.uncertain is None else min(self.uncertain, cutoff)
         self.status = "UNRESOLVED"
         self.log("UNRESOLVED", reason=reason, interval=interval, uncertain_from=self.uncertain, **data)
+        if self.reversal:
+            r, self.reversal = self.reversal, None
+            self.log("MISSED", reason="UNRESOLVED", signal_id=r.source_id, bar_id=r.bar.source_id,
+                     interval=(r.bar.start, r.bar.end))
         if self.cfg.consecutive and self.attempt is not None:
             self.miss("UNRESOLVED")
             self.create = self.attempt = None
@@ -216,6 +224,8 @@ class _State:
     def receive(self, r):
         if type(r) is Mark:
             require(self.cfg.pretrade is not None, "mark requires PreTrade")
+        if type(r) is Signal and r.reverse and r.source_id not in self.seen:
+            require(self.cfg.reversals, "reverse requires reversals")
         if not self.remember(r):
             return False
         if type(r) is Backfill:
@@ -360,17 +370,7 @@ class _State:
                 self.release()
             self.pending_repair = None
         if self.status == "HEALTHY":
-            if self.create == self.clock:
-                self.create = None
-                self.log("CREATED", signal_id=self.signal, order_id=self.order_id("entry"),
-                         eligible_at=self.eligible, expires_at=self.expiry)
-            if self.attempt == self.clock:
-                self.attempt = None
-                if self.eligible > self.expiry:
-                    self.create = None
-                    self.miss("EXPIRED")
-                else:
-                    self.execute(True)
+            self.attempt_entry()
         breach = None
         if self.pending and self.possible_exit is None and self.clock >= self.pending.eligible_at:
             breach = self.execute(False)
@@ -390,6 +390,23 @@ class _State:
             self.signal = self.levels = self.approval = None
             self.entry = self.exit_window = self.pending = self.possible_exit = None
             self.breached, self.funding = False, ZERO
+            if self.reversal:
+                r, self.reversal = self.reversal, None
+                self.decide(r, after_close=True)
+                self.attempt_entry()  # Zero delays can make the order due in this millisecond.
+
+    def attempt_entry(self):
+        if self.create == self.clock:
+            self.create = None
+            self.log("CREATED", signal_id=self.signal, order_id=self.order_id("entry"),
+                     eligible_at=self.eligible, expires_at=self.expiry)
+        if self.attempt == self.clock:
+            self.attempt = None
+            if self.eligible > self.expiry:
+                self.create = None
+                self.miss("EXPIRED")
+            else:
+                self.execute(True)
 
     def conclude(self):
         if self.start is not None and not self.coverage:
@@ -498,15 +515,16 @@ class _State:
             return
         q = self.quotes.get("bid" if self.long else "ask")
         if (q is None or q.price is None or q.available_at >= self.clock
-                or self.clock - q.event_time > self.cfg.quote_age_ms):
+                or self.clock - q.event_time > self.cfg.quote_age_ms or self.used_quote(q)):
             return
         tied = (r for r in self.seen.values() if type(r) is Quote and r.side == q.side
                 and r.event_time == q.event_time and r.available_at == q.available_at)
         if all(r.price == q.price and r.size >= self.quantity for r in tied):
             return q
 
-    def decide(self, r):
+    def decide(self, r, *, after_close=False):
         b, c = r.bar, self.cfg
+        reversing = r.reverse and not after_close
         info = dict(signal_id=r.source_id, bar_id=b.source_id, interval=(b.start, b.end))
         overlap = self.start is not None and self.start < b.end and (self.end is None or b.start < self.end)
         if self.status != "HEALTHY" or overlap:
@@ -517,15 +535,28 @@ class _State:
             self.log("IGNORED", reason="ATTEMPTED", **info)
         elif not b.final:
             self.log("IGNORED", reason="FORMING", **info)
-        elif c.consecutive and self.account.position:
+        elif reversing and not self.account.position:
+            self.log("IGNORED", reason="FLAT", **info)
+        elif reversing and self.pending:
+            self.log("IGNORED", reason="EXIT_PENDING", **info)
+        elif reversing and b.end <= self.entry:
+            self.log("IGNORED", reason="BEFORE_ENTRY", **info)
+        elif c.consecutive and self.account.position and not reversing:
             self.log("IGNORED", reason="POSITION_OPEN", **info)
         elif c.consecutive and self.attempt is not None:
             self.log("IGNORED", reason="ORDER_PENDING", **info)
-        elif c.consecutive and any(type(s) is Signal and s is not r and s.bar.final and s.bar.end >= b.end
-                                   for s in self.seen.values()):
+        elif c.consecutive and not after_close and any(
+                type(s) is Signal and s is not r and s.bar.final and s.bar.end >= b.end
+                for s in self.seen.values()):
             self.log("IGNORED", reason="OLD_CANDLE", **info)
         elif b.close == b.open:
             self.log("NO_TRADE", reason="FLAT_BAR", **info)
+        elif reversing:
+            if (b.close > b.open) == self.long:
+                self.log("IGNORED", reason="SAME_SIDE", **info)
+            else:
+                self.reversal = r
+                self.latch(r, "REVERSAL")
         else:
             identity = {}
             if c.consecutive:
@@ -633,6 +664,10 @@ class _State:
         self.log("MISSED", signal_id=self.signal, order_id=self.order_id("entry"),
                  reason=reason, quote_id=q.source_id if q else None, interval=(self.decision, self.expiry))
 
+    def used_quote(self, q, reversal=False):
+        fills = self.last_fills if reversal else self.fills_at_reversal
+        return q.side in fills and q.event_time <= fills[q.side]
+
     def execute(self, opening):
         c = self.cfg
         q = self.quotes.get("ask" if self.long == opening else "bid")
@@ -647,6 +682,11 @@ class _State:
         if q is None or q.price is None or self.clock - q.event_time > c.quote_age_ms:
             if opening:
                 self.miss("NO_QUOTE" if q is None else "WITHDRAWN" if q.price is None else "STALE", q)
+            return
+        reversal = self.seen[self.signal].reverse if opening else self.pending.reason == "REVERSAL"
+        if self.used_quote(q, reversal):
+            if opening:
+                self.miss("OLD_QUOTE", q)
             return
         if not opening and self.status == "UNRESOLVED":
             self.blocked_exit((self.clock, self.clock + 1), reason=self.pending.reason,
@@ -672,9 +712,10 @@ class _State:
             return breach
         trigger = {} if opening else dict(**self.pending.source(),
                                           reason=self.pending.reason, triggered_at=self.pending.time)
-        self.fill(opening, q.price, q.price, ZERO, basis=q.side, quote_id=q.source_id, **trigger)
+        self.fill(opening, q.price, q.price, ZERO, reversal=reversal, basis=q.side,
+                  quote_id=q.source_id, **trigger)
 
-    def fill(self, opening, price, reference, adjustment, **source):
+    def fill(self, opening, price, reference, adjustment, *, reversal=False, **source):
         c, a = self.cfg, self.account
         estimate = "bar_id" in source
         if estimate:
@@ -686,6 +727,10 @@ class _State:
         before = a.fees
         a.apply(Fill(event_id, side, self.quantity, price, c.taker_fee_rate, "taker",
                      "open" if opening else "reduce"))
+        if not estimate:
+            self.last_fills[source["basis"]] = self.clock
+            if reversal:
+                self.fills_at_reversal = self.last_fills.copy()
         if opening:
             self.entry = self.clock
             # A mark at or beyond the stop would have prevented this entry.
@@ -716,7 +761,10 @@ class _State:
 
     def latch(self, r, reason):
         if not self.pending:
-            event_time = r.decided_at if type(r) is CloseRequest else r.event_time
+            if type(r) is Signal:
+                event_time = r.bar.end
+            else:
+                event_time = r.decided_at if type(r) is CloseRequest else r.event_time
             self.pending = _PendingExit(self.clock, reason, r.source_id, self.order_id("exit"),
                                         event_time, self.clock + self.cfg.order_delay_ms)
             self.trace.append(self.pending.trace())

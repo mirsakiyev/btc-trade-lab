@@ -92,12 +92,15 @@ class Config:
     pretrade: PreTrade | None = None
     liquidation: bool = False
     consecutive: bool = False
+    reversals: bool = False
 
     def __post_init__(self):
         require(type(self.liquidation) is bool, "expected boolean liquidation")
         require(not self.liquidation or self.pretrade is not None, "liquidation requires PreTrade")
         require(type(self.consecutive) is bool, "expected boolean consecutive")
         require(not self.consecutive or self.pretrade is not None, "consecutive requires PreTrade")
+        require(type(self.reversals) is bool, "expected boolean reversals")
+        require(not self.reversals or self.consecutive, "reversals requires consecutive")
         if self.pretrade is None:
             for levels in (self.long, self.short):
                 if type(levels) is Levels:
@@ -160,6 +163,7 @@ class MinuteBar(_Source):
 class Signal(_Source):
     bar: MinuteBar
     available_at: int = field(compare=False)
+    reverse: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -167,6 +171,7 @@ class Signal(_Source):
         require(type(self.bar) is MinuteBar, "expected MinuteBar")
         object.__setattr__(self, "bar", replace(self.bar))
         require(not self.bar.final or self.available_at >= self.bar.end, "early final signal")
+        require(type(self.reverse) is bool, "expected boolean reverse")
 
 
 @dataclass(frozen=True)

@@ -20,8 +20,9 @@ unresolved. A simulated fill is always labelled with its evidence.
   Task 1.9 adds `btclab.margin` to monitor the position opened with it
   (`docs/open-position-margin-1.9.md`). Without that option the rules below apply unchanged.
   Task 1.12 adds a record with which a strategy requests a market exit
-  (`docs/strategy-exits-1.12.md`), and Task 1.13 an option for one trade after another
-  (`docs/consecutive-trades-1.13.md`).
+  (`docs/strategy-exits-1.12.md`), Task 1.13 an option for one trade after another
+  (`docs/consecutive-trades-1.13.md`), and Task 1.14 one for explicit reversals between them
+  (`docs/position-reversals-1.14.md`).
   Never import `btclab.replay` or `tests.replay`. The `Account` is the only
   place where cash, fees, funding and position change.
 - One run = one instrument, one fully collateralized 10,000 USDT account, at

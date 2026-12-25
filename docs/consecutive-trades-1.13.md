@@ -1,7 +1,7 @@
 # Task 1.13 — Consecutive trades and compounding
 
-Status: implemented, waiting for the owner's acceptance. The independent review ended with PASS (see Results).
-Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-25, including its decisions and documented limitations. Published on `main` as
+`225e44a`. The independent review ended with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -135,6 +135,15 @@ Python 3.12.10.
   - every signal was accepted or skipped as expected, and every decision used the requested quantity and 2.5% of the cash;
   - redelivery of every record, and 129 streams with reopening after every call, gave the uninterrupted result. With the
     option off, the same streams gave the result of `7b2565d`, including the order of the trace fields.
+- **Two external accounting checks**, required by the owner before the push and made by Claude on 2026-12-25 on the engine
+  of `225e44a`. They are not automated tests and not part of the repository. Both passed for long and short, with every
+  record sent twice and with reopening after every call. The known test gaps below are unchanged by them.
+  - Late funding: a debit of 10 for trade 1, received while trade 2 was open, brought the cash to 10,050. Trade 2 kept
+    0.0503 BTC and a buffer of 5,004.85 at 100,000, without that payment. After its stop the cash was 9,798.50, and
+    trade 3 was approved with 0.0489 BTC on a budget of 244.9625.
+  - Uncertain funding: a payment effective at the exit of trade 1 came in the millisecond in which the exit of trade 2
+    could fill, before and after the quote. The account became `UNRESOLVED`, nothing was posted or closed, and trade 2
+    kept its position and its stop.
 - **Independent review** (fresh Critical session, read-only): PASS on 2026-12-25, without a correction of the code. It
   matched 864 sizing decisions, 1,248 orders of signals, 560 payments around a decision or recheck, 2,076 funding cases,
   1,920 margin cases and 720 late trades and requests with its own results. With the option off, 12,492 calls matched

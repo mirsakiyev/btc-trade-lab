@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-25 (task 1.13)_
+_Last updated: 2026-12-25 (task 1.14)_
 
 ## Completed
 
@@ -239,13 +239,38 @@ _Last updated: 2026-12-25 (task 1.13)_
   - 507 tests pass in a clean copy: 76 ledger, 376 research, 30 sizing, 15 margin and 10 pre-trade. The 491 earlier
     ones are unchanged. Full discovery keeps the same 602 experimental failure entries. 27 wrong variants have
     no test; the engine is right in these cases.
+  - Before the push the owner required two external accounting checks. Both passed on 2026-12-25 on the engine of
+    `225e44a`, long and short, with redelivery and with reopening after every call: late funding changed the cash but
+    neither the isolated margin nor the quantity of the next position, and an uncertain payment for the earlier trade
+    blocked the pending exit and left position and protection in place. They are not automated tests, so the 27 test gaps
+    stay.
+  - The owner accepted it on 2026-12-25, including its decisions and documented limitations.
+  - Published on `main` as `225e44a`.
+- Task 1.14: explicit position reversals in the offline research replay (`btclab/research/`, tests in
+  `tests/research/test_reversal.py` and `tests/research/test_reversal_journal.py`). The spec, results and limits are in
+  `docs/position-reversals-1.14.md`.
+  - With the new option `Config.reversals`, which needs `consecutive`, a signal with `reverse=True` closes the open
+    position with the existing market exit. When that millisecond is over, the same signal is judged again as an entry for
+    the opposite side, within its original deadline, sized from the new cash. No fill of a reversal shares its liquidity
+    with another fill. If anything fails after the close, the account stays flat. Ordinary signals never reverse. The
+    option is off by default.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The second fresh Critical inspect review,
+    of the corrected version, ended with PASS on 2026-12-25. Its five minor findings, sentences in the documents, were
+    corrected. Both verdicts stand as recorded.
+  - Both allowed correction runs were used, for one rule that the specification had stated too narrowly: consumed
+    liquidity is never used again. Claude found before the review that an ordinary entry after an expired reversal could
+    use the quote that had closed the position. The first fresh review ended with FAIL on 2026-12-25, because a later
+    exit or simulated liquidation still could.
+  - 527 tests pass in a clean copy: 76 ledger, 396 research, 30 sizing, 15 margin and 10 pre-trade. The 507 earlier ones
+    are unchanged. Full discovery keeps the same 602 experimental failure entries. 47 wrong variants
+    have no test; the engine is right in these cases.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.13 is committed locally on top of `7b2565d` and waits for the owner's acceptance.
+None. Task 1.14 is committed locally on top of `225e44a` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -254,8 +279,8 @@ None. Task 1.13 is committed locally on top of `7b2565d` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.12; not 1.13) as a fast-forward to
-  `origin/main`. The 1.12 authorization covered one push, was used on 2026-12-25 for `7b2565d` and
+  has been granted per task only (0.1, then 1.1 to 1.13; not 1.14) as a fast-forward to
+  `origin/main`. The 1.13 authorization covered one push, was used on 2026-12-25 for `225e44a` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -375,7 +400,7 @@ None. Task 1.13 is committed locally on top of `7b2565d` and waits for the owner
   signal counts only if the account is healthy, flat and without a pending order, and skipped signals are never queued;
   risk from the settled equity, always starting from the requested quantity, with the existing recheck; distinct stable
   IDs; funding by effective time, without effect on the margin or size of a later trade. No reversal or added entry.
-- Consecutive trades (1.13), chosen in the specification and waiting for the owner's acceptance:
+- Consecutive trades (1.13), chosen in the specification and accepted by the owner on 2026-12-25:
   - the option needs `PreTrade`;
   - a candle that an earlier signal already reported gives no second chance, also under another ID;
   - an attempt and its trade share a number, `<run>:<n>`, and orders and fills are named after it;
@@ -383,8 +408,24 @@ None. Task 1.13 is committed locally on top of `7b2565d` and waits for the owner
   - payments for earlier trades are settled first in the millisecond of their receipt. They count for a recheck in it, and
     an uncertain one freezes the account before an entry, exit or liquidation due in it;
   - an entry order that is pending when the account freezes is recorded as `MISSED` (`UNRESOLVED`).
-- Not approved by the 0.1 or 1.1 to 1.13 authorizations: changes to the PRD's funding
-  budget, source priority, re-entry policy beyond task 1.13, unresolved-trade handling, or any
+- Position reversals (1.14), required by the owner: explicit intent from a strategy that permits it, for a healthy
+  account with an open position and no pending exit; an ordinary opposite signal never reverses. Existing market exit
+  first, then the opposite entry from the settled cash and the requested quantity, within the original
+  `signal_deadline_ms` from the candle end, which never starts again. Separate trades and separate quotes, never both
+  positions at once. A failed or expired entry leaves the account flat, is recorded and never tried again.
+- Position reversals (1.14), chosen in the specification and waiting for the owner's acceptance:
+  - the permission is `Config.reversals`, the intent `Signal.reverse`. Without the permission such a signal is refused as
+    invalid input;
+  - a reversal signal that arrives while flat does not enter, and its candle must have ended after the entry fill;
+  - the opposite entry is decided in the millisecond of the closing fill, after its payments. The deadline applies to that
+    decision; the order delays follow, as for every signal;
+  - two fills never use the same liquidity if one belongs to a reversal or a fill of a reversal lies between them:
+    the later one needs a quote dated after the earlier one. An entry then misses, an exit waits, a breach freezes. With
+    both delays 0 the opposite entry therefore always misses. Between other fills the rules of task 1.13 are unchanged;
+  - nothing that arrives later replaces or cancels the closing order of an accepted reversal, except a freeze of the
+    account. The opposite entry follows the usual rules, so a gap before its fill ends it.
+- Not approved by the 0.1 or 1.1 to 1.14 authorizations: changes to the PRD's funding
+  budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
 ## Blockers
@@ -446,6 +487,11 @@ settings are catalog-listed but unconfirmed until first use.
   if task 1.3 allows it, so the total loss can exceed the isolated collateral.
 - Consecutive trades, details in `docs/consecutive-trades-1.13.md` under Limits: a payment that arrives after an entry
   never changes the size of that trade, and uncertain evidence about any earlier trade freezes the run for good.
+- Open point from task 1.13, found in task 1.14: after an ordinary exit (stop, target, close request or liquidation) an
+  ordinary opposite signal can still fill at the quote that closed the last position, if that quote is not older than
+  `quote_age_ms`, so more than its size can be sold or bought. An ordinary exit can also use the quote that filled an
+  earlier trade on its side. Task 1.14 excludes this only where a reversal is involved, because ordinary behaviour had to
+  stay unchanged. The owner decides whether a later task extends the rule.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -461,9 +507,10 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.13 with its choices (see Decisions) or give corrections, and decide on a push. Also decide
+Owner: accept task 1.14 with its choices (see Decisions) or give corrections, and decide on a push. Also decide
 whether a later task adds tests for the known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for
-task 1.12, 27 for task 1.13). Then choose the next task. Open candidates: the rest of A8 and A11, quantity and lot
+task 1.12, 27 for task 1.13, 47 for task 1.14), and whether the liquidity rule of task 1.14 should also hold between
+ordinary fills (see Known residuals). Then choose the next task. Open candidates: the rest of A8 and A11, quantity and lot
 rules for sub-minimum residuals, and the accepted trace limitations of 1.3.
 
 Leveraged trading stays disabled. Exchange reconciliation, outage detection, milestone 1,
