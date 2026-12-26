@@ -7,8 +7,9 @@ Project-authored specification; all values are synthetic.
 ## Purpose and scope
 
 Four standalone calculations on the candles of Task 1.19: true range, ATR(10), WMA and HMA(55). The default modes of the
-SuperTrend and Hull Suite strategies build on them. Since Task 1.21 the SuperTrend signals (`docs/supertrend-1.21.md`) use ATR; nothing else
-uses the functions. Aggregation, the replay, its journal and the ledger are unchanged.
+SuperTrend and Hull Suite strategies build on them. The SuperTrend signals of Task
+1.21 (`docs/supertrend-1.21.md`) use ATR, and the Hull Suite signals of Task 1.22 (`docs/hull-suite-1.22.md`) use HMA. Aggregation, the
+replay, its journal and the ledger are unchanged.
 
 Out of scope: strategy logic and signals, streaming, storage, caching, other lengths of ATR and HMA, other averages.
 

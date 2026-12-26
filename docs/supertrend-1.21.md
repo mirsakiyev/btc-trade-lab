@@ -1,7 +1,9 @@
 # Task 1.21 — SuperTrend signals (#02, Day, 5m)
 
-Status: technically accepted by the owner on 2026-12-26, including its seven decisions and documented limitations; not published yet. The
-first independent review ended with FAIL, the second one with PASS (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-26, including its seven decisions, both later corrections (licence notice, explanation of UTC) and all
+documented limitations. Published on `main` on the same day with two commits: `265a124`, the implementation, and `526066e`, the final
+corrections. Both were pushed together as one normal fast-forward, and the authorization for this push has expired. The first independent
+review ended with FAIL, the second one with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -97,9 +99,10 @@ time. Not verified:
   signals. A comparison needs the same first candle.
 - **Time zone.** The source gives its dates without a time zone. TradingView's
   [Pine v4 documentation](https://www.tradingview.com/pine-script-docs/v4/essential/sessions-and-time-functions/) says that its time
-  functions work in the time zone of the exchange unless another one is given. So the UTC limits are right only if the exchange of the
-  chart runs on UTC. This is assumed, not verified. With another time zone both limits would move by its offset. That could change which
-  flips close to a limit are signals, but no band, trend or raw flip. The comparison (A9) must record the time zone of the chart's exchange.
+  functions work in the time zone of the exchange unless another one is given. So the UTC limits are right only if the time zone
+  of the exchange has no offset from UTC at these two times. This is assumed, not verified. Another time zone could move one or both limits
+  by its offset. That could change which flips close to a limit are signals, but no band, trend or raw flip. The comparison (A9) must
+  record the time zone of the chart's exchange.
 - **Rounding.** Pine's number format was not compared. A close equal or extremely near to the compared band can give another result there.
 - **Orders.** The source sends market entries for its signals. When and at which price they fill is not part of this task.
 
@@ -125,7 +128,7 @@ Python 3.12.10.
     stated in rule 11, and the owner accepted it here too. The code was not changed.
   - The second, PASS, without findings.
 - **After the reviews**, at the owner's request, the module got the licence notice and a comment about UTC, and this document the paragraphs
-  about both. Only comments and the docstring of the module changed; its executable code is the reviewed one.
+  about both. Only comments and the docstring of the module changed; its executable code is the reviewed one. All 617 tests passed again.
 - **Known test gaps**: 47 wrong versions that no test notices, all named by the reviews. The module is right in these cases. They concern:
   - results (4): an ATR of zero, and other number types for the trend or ATR;
   - bands (5): the own open instead of the previous close, a lower band kept only in an uptrend, a previous lower band of zero;

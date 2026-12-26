@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-26 (task 1.21)_
+_Last updated: 2026-12-26 (task 1.22)_
 
 ## Completed
 
@@ -380,7 +380,8 @@ _Last updated: 2026-12-26 (task 1.21)_
   - Signals only: no orders, no replay integration, and the strategy stays inactive. Aggregation, the indicators, the replay and its engine
     version are unchanged.
   - No parity with TradingView is claimed; A9 is open. The start of Pine's ATR, its rounding, the first candle and UTC for the date window are
-    unverified assumptions. UTC is right only if the exchange of the chart runs on it.
+    unverified assumptions. UTC is right only if the time zone of the chart's exchange has no
+    offset from it at the limits.
   - The module is a translation of a source under the Mozilla Public License 2.0 and carries its notice and the original copyright. The notice
     and the explanation of UTC were added after the reviews, at the owner's request; the executable code did not change.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first fresh Critical inspect review ended with FAIL on 2026-12-26: a
@@ -390,13 +391,33 @@ _Last updated: 2026-12-26 (task 1.21)_
   - 617 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade, 19 candles, 17 indicators and 10 SuperTrend.
     The 607 earlier ones are unchanged. The experimental replay keeps the same 602 failure entries. 47 wrong variants have no test; the
     module is right in these cases.
-  - The owner accepted it technically on 2026-12-26, including its seven decisions and documented limitations. Not published yet.
+  - The owner accepted it on 2026-12-26, including its seven decisions, both later corrections and all documented limitations.
+  - Published on `main` on 2026-12-26 as `265a124` (implementation) and `526066e` (licence notice and explanation of UTC), pushed together
+    as one normal fast-forward.
+- Task 1.22: signals of strategy #03, Hull Suite, on 4h candles (`btclab/hull.py`, tests in `tests/test_hull.py`). The spec, results and limits
+  are in `docs/hull-suite-1.22.md`.
+  - One standalone function on the candles of task 1.19 and the HMA(55) of task 1.20, with the default settings of the original Pine v4 source.
+    It compares the HMA of each candle with the one two candles earlier and repeats buy or sell on every candle that qualifies inside the
+    original date window. A signal waits until both HMA values are available.
+  - Signals only and long only: a sell closes an existing long and never permits a short. No orders, no replay integration, and the strategy
+    stays inactive. The existing modules and the engine version are unchanged.
+  - No parity with TradingView is claimed; A9 is open. The half length of 27, Pine's rounding and UTC for the date window are unverified
+    assumptions.
+  - The source names no licence. The module carries the notice of the Mozilla Public License 2.0, TradingView's default for open-source scripts,
+    and credits DashTrader and InSilico.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first fresh Critical inspect review ended with FAIL on 2026-12-26,
+    only for three points in documents. One of the two allowed corrections was used, only in the documents. The second fresh review ended with
+    PASS on 2026-12-26, without findings. Neither review found a wrong HMA, comparison, signal or time. Both verdicts stand as recorded.
+  - 627 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade, 19 candles, 17 indicators, 10 SuperTrend and
+    10 Hull Suite. The 617 earlier ones are unchanged. The experimental replay keeps the same 602 failure entries. 64 wrong variants have no
+    test; the module is right in these cases.
+  - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.21 is technically accepted and committed locally on top of `1b07689`. It waits for the owner's push authorization.
+None. Task 1.22 is committed locally on top of `526066e` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -405,9 +426,9 @@ None. Task 1.21 is technically accepted and committed locally on top of `1b07689
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.20; not 1.21) as a fast-forward to
-  `origin/main`. The 1.20 authorization covered one push, was used on 2026-12-26 for `1b07689` and
-  has expired, like the earlier ones; every future push needs new authorization.
+  has been granted per task only (0.1, then 1.1 to 1.21; not 1.22) as a fast-forward to
+  `origin/main`. The 1.21 authorization covered one push of two commits, was used on 2026-12-26 for
+  `265a124` and `526066e` and has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
   application changes also get a fresh Critical inspect review.
@@ -620,7 +641,18 @@ None. Task 1.21 is technically accepted and committed locally on top of `1b07689
   - bands are exact and not rounded; only the ATR in them is, as in task 1.20;
   - only candles of 5m with the basis `last` are accepted, and refused input raises an error for the whole call;
   - the volume of a candle is neither used nor checked, as the owner accepted for task 1.20.
-- Not approved by the 0.1 or 1.1 to 1.21 authorizations: changes to the PRD's funding
+- Hull Suite signals (1.22), required by the owner: offline signals only, original default settings only, and the original date window, which is
+  inclusive and uses the opening time of the candle, with UTC as an assumption until A9. Closes and HMA(55), compared with the value two
+  candles earlier; above is a buy, below a sell, equal nothing; repeated instructions stay. Long only: a sell never permits a short, and
+  decisions that depend on a position stay outside. A signal waits for both HMA values. Standalone, without a strategy framework.
+- Hull Suite signals (1.22), chosen in the specification and waiting for the owner's acceptance:
+  - one record per candle with the current and the earlier HMA, the raw comparison and the signal in separate fields;
+  - bars 61 and 62 already show their HMA and its availability, but no comparison;
+  - the comparison uses the HMA of task 1.20, rounded to 50 significant digits;
+  - only candles of 4h with the basis `last` are accepted, and refused input raises an error for the whole call;
+  - the volume of a candle is neither used nor checked, as the owner accepted for tasks 1.20 and 1.21;
+  - the module carries the notice of the Mozilla Public License 2.0, because the source names no licence and this is TradingView's default.
+- Not approved by the 0.1 or 1.1 to 1.22 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -694,6 +726,8 @@ unconfirmed until first use.
 - Candle aggregation, details in `docs/candle-aggregation-1.19.md` under Limits: it trusts the given times of availability, a year of minutes
   takes about 16 to 21 seconds, and bars manipulated so that reading an attribute runs foreign code are not caught. The written form of a
   number (2 or 2.0) is not defined, so a later task that stores or hashes candles as text must first bring numbers into one form.
+- Hull Suite signals, details in `docs/hull-suite-1.22.md` under Limits: an unrepaired gap gives no result, late signals are not judged, and
+  agreement with TradingView is unproven.
 - SuperTrend signals, details in `docs/supertrend-1.21.md` under Limits: bands and trend can depend on where the batch begins, an unrepaired gap
   gives no result, and agreement with TradingView is unproven.
 - Indicators, details in `docs/indicators-1.20.md` under Limits: ATR can depend on where the batch begins, an unrepaired gap gives no result, and
@@ -713,10 +747,10 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: decide on a push of task 1.21. Also decide whether a later task adds tests for the
+Owner: accept task 1.22 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
-47 for task 1.21); the owner has deferred those of task 1.16.
+47 for task 1.21, 64 for task 1.22); the owner has deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.
