@@ -1,6 +1,7 @@
 # Task 1.17 — Explicit strategy direction
 
-Status: implemented, waiting for the owner's acceptance. The independent review ended with PASS (see Results).
+Status: accepted by the owner on 2026-12-26, including its decisions and documented limitations. Published on `main` as
+`34373db`; the authorization for that one push is used and has expired. The independent review ended with PASS (see Results).
 Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
@@ -87,6 +88,13 @@ Python 3.12.10.
     another direction under a known ID was refused without a change;
   - the acceptance cases above as literal values, the reversals with every call on a newly opened run file;
   - 54 different wrong versions of the engine, each noticed by at least one of these checks.
+- **External acceptance check**, required by the owner before the push and made by Claude on 2026-12-26 on an export of `34373db`.
+  It is not an automated test, and the known test gaps below are the original ones, unchanged by it. With `PreTrade` and
+  `consecutive`, without `reversals`, after a closed long or short trade: an explicit long on a red candle bought at the ask of
+  100,010, an explicit short on a green one sold at the bid of 99,990, and without a direction the color decided. Without costs and
+  with a fee of 0.05%, with every record repeated, and with the run opened again before every call, the results were identical, with
+  three fills. The check failed on a wrong engine that ignores the direction there. Task 1.18 adds permanent tests of these cases
+  with the fee (`docs/compounding-recovery-1.18.md`).
 - **Corrections**: none.
 - **Independent review** (fresh Critical session, read-only): PASS on 2026-12-25, without a finding about the engine. It compared
   736 streams without a direction and 736 with one with `2004310`, and tried 216 combinations of position, colors, direction,

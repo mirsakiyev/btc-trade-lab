@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-25 (task 1.17)_
+_Last updated: 2026-12-26 (task 1.18)_
 
 ## Completed
 
@@ -312,13 +312,33 @@ _Last updated: 2026-12-25 (task 1.17)_
   - 568 tests pass in a clean copy: 76 ledger, 437 research, 30 sizing, 15 margin and 10 pre-trade. The 559 earlier ones are
     unchanged. Full discovery keeps the same 602 experimental failure entries. 22 wrong variants have no test; the engine is
     right in these cases.
+  - Before the push the owner required one external check of ordinary entries after a closed trade. It passed on 2026-12-26 on an
+    export of `34373db`: explicit direction against the candle color, and the color without one, with repeated records and with
+    reopening. It is not an automated test and is separate from the permanent tests of task 1.18; the 22 test gaps above are the
+    original ones.
+  - The owner accepted it on 2026-12-26, including its decisions and documented limitations.
+  - Published on `main` as `34373db`.
+- Task 1.18: end-to-end compounding and recovery of two consecutive trades in the offline research replay (tests in
+  `tests/research/test_compounding.py`). The spec, results and limits are in `docs/compounding-recovery-1.18.md`.
+  - Permanent tests: the size of a second trade after a win and after a loss, always from the cash that the simulated fills left; the
+    external check of task 1.17; and an abrupt process exit at the first close and at the second entry. No scenario showed a defect; the
+    engine is unchanged.
+  - Codex wrote the tests at Critical (gpt-6.3-astra/xhigh, confirmed). The first fresh Critical inspect review ended with FAIL on
+    2026-12-26: the recovery test did not notice an entry order or a direction that was wrong after the last call. One of the two
+    allowed correction runs was used; the tests now compare the complete live state. The second fresh review ended with PASS on
+    2026-12-26. Its one minor finding, unrealistic candle ranges in the tests, is documented as a limit. Both verdicts stand as recorded.
+  - 571 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin and 10 pre-trade. The 568 earlier ones are
+    unchanged. Full discovery keeps the same 602 experimental failure entries. Five wrong variants have no test; the engine is
+    right in these cases.
+  - Coverage, offline and synthetic at 1x only: of A11, sizing a second trade from settled equity up to its fill and stop; of A4,
+    recovery of cash, position, orders and protection after a process exit in these two calls. The rest of both tests is open.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.17 is committed locally on top of `2004310` and waits for the owner's acceptance.
+None. Task 1.18 is committed locally on top of `34373db` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -327,8 +347,8 @@ None. Task 1.17 is committed locally on top of `2004310` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.16; not 1.17) as a fast-forward to
-  `origin/main`. The 1.16 authorization covered one push, was used on 2026-12-25 for `2004310` and
+  has been granted per task only (0.1, then 1.1 to 1.17; not 1.18) as a fast-forward to
+  `origin/main`. The 1.17 authorization covered one push, was used on 2026-12-26 for `34373db` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -500,12 +520,12 @@ None. Task 1.17 is committed locally on top of `2004310` and waits for the owner
   the candle color decides as before. With it the color does not matter, also on a flat candle; prices, times, finality, deadlines,
   risk checks, sizing, protection and quote rules stay. The same direction holds for the entry, the reversal check and the entry
   after the close. A reversal still needs `Config.reversals` and `reverse=True`, and a `CloseRequest` only closes. No new setting.
-- Explicit direction (1.17), chosen in the specification and waiting for the owner's acceptance:
+- Explicit direction (1.17), chosen in the specification and accepted by the owner on 2026-12-26:
   - the same ID with another direction is a conflict, also if a direction is only added that equals the color of the candle;
   - in consecutive runs a final candle that an earlier signal reported gives no second chance, also with another direction (rule of
     task 1.13);
   - the trace has no new field. The `side` of the `DECISION` record shows the direction that was used.
-- Not approved by the 0.1 or 1.1 to 1.17 authorizations: changes to the PRD's funding
+- Not approved by the 0.1 or 1.1 to 1.18 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -590,9 +610,10 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.17 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: accept task 1.18 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
-30 for task 1.15, 57 for task 1.16, 22 for task 1.17); the owner has deferred those of task 1.16. Then choose the next task.
+30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18); the owner has deferred those of task 1.16.
+Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.
 
