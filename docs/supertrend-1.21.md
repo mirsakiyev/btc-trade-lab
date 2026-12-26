@@ -1,7 +1,7 @@
 # Task 1.21 — SuperTrend signals (#02, Day, 5m)
 
-Status: implemented, waiting for the owner's acceptance. The first independent review ended with FAIL, the second one, of the final version,
-with PASS (see Results). Project-authored specification; all values are synthetic.
+Status: technically accepted by the owner on 2026-12-26, including its seven decisions and documented limitations; not published yet. The
+first independent review ended with FAIL, the second one with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -9,6 +9,9 @@ One standalone function that calculates the signals of strategy #02 from finishe
 KivancOzbilgic, [published on TradingView](https://www.tradingview.com/script/P5Gu6F8k/) as Pine v4 under the Mozilla Public License 2.0.
 The original source stays outside this repository; the rules below describe it in own words. Checked version: SHA-256
 `add736ca47d26f72c947c10994d2271640d139b82a62052ef46277b8aff85356`.
+
+**Licence.** `btclab/supertrend.py` is a translation of that source. It therefore carries the notice of the Mozilla Public License 2.0 and the
+copyright of the original author. This says nothing about the licence of the other files.
 
 A signal is a calculated fact about a candle. It is not an order or a permission to trade, and the strategy stays inactive. Nothing uses the
 function yet. Aggregation, the indicators, the replay, its journal and the ledger are unchanged.
@@ -92,7 +95,11 @@ time. Not verified:
 - **ATR.** The source uses Pine's built-in ATR. Its start and smoothing are the owner's rules from Task 1.20.
 - **First candle.** Pine starts with the first bar of the chart. Another first candle can give another ATR and other bands, trends and
   signals. A comparison needs the same first candle.
-- **Time zone.** The source gives its dates without a time zone. UTC is assumed.
+- **Time zone.** The source gives its dates without a time zone. TradingView's
+  [Pine v4 documentation](https://www.tradingview.com/pine-script-docs/v4/essential/sessions-and-time-functions/) says that its time
+  functions work in the time zone of the exchange unless another one is given. So the UTC limits are right only if the exchange of the
+  chart runs on UTC. This is assumed, not verified. With another time zone both limits would move by its offset. That could change which
+  flips close to a limit are signals, but no band, trend or raw flip. The comparison (A9) must record the time zone of the chart's exchange.
 - **Rounding.** Pine's number format was not compared. A close equal or extremely near to the compared band can give another result there.
 - **Orders.** The source sends market entries for its signals. When and at which price they fill is not part of this task.
 
@@ -115,8 +122,10 @@ Python 3.12.10.
   or time. The sandbox blocked 91 existing tests that need temporary files; they pass in a clean copy outside it.
   - The first, FAIL: a candle with a malformed volume is accepted, and this document did not say so; it also said that a close on any band
     changes nothing, which is wrong if the bands cross. The first point follows a decision that the owner had accepted for Task 1.20; it is now
-    stated in rule 11 and waits for acceptance here too. The code was not changed.
-  - The second, of the final version, PASS, without findings.
+    stated in rule 11, and the owner accepted it here too. The code was not changed.
+  - The second, PASS, without findings.
+- **After the reviews**, at the owner's request, the module got the licence notice and a comment about UTC, and this document the paragraphs
+  about both. Only comments and the docstring of the module changed; its executable code is the reviewed one.
 - **Known test gaps**: 47 wrong versions that no test notices, all named by the reviews. The module is right in these cases. They concern:
   - results (4): an ATR of zero, and other number types for the trend or ATR;
   - bands (5): the own open instead of the previous close, a lower band kept only in an uptrend, a previous lower band of zero;

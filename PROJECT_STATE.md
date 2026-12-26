@@ -380,7 +380,9 @@ _Last updated: 2026-12-26 (task 1.21)_
   - Signals only: no orders, no replay integration, and the strategy stays inactive. Aggregation, the indicators, the replay and its engine
     version are unchanged.
   - No parity with TradingView is claimed; A9 is open. The start of Pine's ATR, its rounding, the first candle and UTC for the date window are
-    unverified assumptions.
+    unverified assumptions. UTC is right only if the exchange of the chart runs on it.
+  - The module is a translation of a source under the Mozilla Public License 2.0 and carries its notice and the original copyright. The notice
+    and the explanation of UTC were added after the reviews, at the owner's request; the executable code did not change.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first fresh Critical inspect review ended with FAIL on 2026-12-26: a
     malformed volume is accepted without the spec saying so, and one sentence of the spec was wrong for crossed bands. One of the two allowed
     corrections was used, only in the documents. The second fresh review ended with PASS on 2026-12-26, without findings. Neither review found a
@@ -388,13 +390,13 @@ _Last updated: 2026-12-26 (task 1.21)_
   - 617 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade, 19 candles, 17 indicators and 10 SuperTrend.
     The 607 earlier ones are unchanged. The experimental replay keeps the same 602 failure entries. 47 wrong variants have no test; the
     module is right in these cases.
-  - Not accepted yet and not published.
+  - The owner accepted it technically on 2026-12-26, including its seven decisions and documented limitations. Not published yet.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.21 is committed locally on top of `1b07689` and waits for the owner's acceptance.
+None. Task 1.21 is technically accepted and committed locally on top of `1b07689`. It waits for the owner's push authorization.
 
 ## Decisions
 
@@ -610,8 +612,8 @@ None. Task 1.21 is committed locally on top of `1b07689` and waits for the owner
   is inclusive and uses the opening time of the candle. HL2, ATR(10) and multiplier 3; the original band recursion and initialization; the
   trend starts at +1 without a buy; strict comparisons with the previous bands and the fallback of the source without them; no repeated
   signal; the trend also runs outside the window; late signals keep their real availability. Standalone, without a strategy framework.
-- SuperTrend signals (1.21), chosen in the specification and waiting for the owner's acceptance:
-  - the date window is read as UTC;
+- SuperTrend signals (1.21), chosen in the specification and accepted by the owner on 2026-12-26:
+  - the date window is read as UTC, an assumption about the exchange of the chart;
   - a short is possible on bar 10, where the source compares the close with the bands of the same bar;
   - during warm-up every field except the end of the candle is `None`, also the trend;
   - one record per candle with separate fields for the raw flip and for the signal inside the window;
@@ -624,9 +626,10 @@ None. Task 1.21 is committed locally on top of `1b07689` and waits for the owner
 
 ## Blockers
 
-None known. Only gpt-6.3-astra/xhigh is confirmed on this account (now also
-via the `-Tier Critical` path, including resume and inspect); the other tier
-settings are catalog-listed but unconfirmed until first use.
+None known. Confirmed on this account are gpt-6.3-astra/xhigh (also via the
+`-Tier Critical` path, including resume and inspect) and, since 2026-12-26,
+gpt-6.2-sol/low (`-Tier Light`); the other tier settings are catalog-listed but
+unconfirmed until first use.
 
 ## Known residuals
 
@@ -710,7 +713,7 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.21 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: decide on a push of task 1.21. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
 47 for task 1.21); the owner has deferred those of task 1.16.

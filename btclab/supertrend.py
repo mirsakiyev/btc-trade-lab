@@ -1,6 +1,14 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# © KivancOzbilgic: "SuperTrend STRATEGY", Pine v4,
+# https://www.tradingview.com/script/P5Gu6F8k/
+# Modified: translated to Python, default settings and signals only.
+
 """Signals based on "SuperTrend STRATEGY" by KivancOzbilgic.
 
-TradingView script P5Gu6F8k, Pine v4, MPL 2.0. No parity with TradingView is claimed.
+No parity with TradingView is claimed.
 """
 
 from dataclasses import dataclass
@@ -12,6 +20,8 @@ from btclab.research.records import require
 
 
 _MULTIPLIER = 3
+# The source gives its dates without a time zone. Pine reads such dates in the
+# time zone of the exchange of the chart. UTC is assumed here, not verified.
 _START = 1_535_760_000_000  # 2018-09-01 00:00 UTC
 _END = 253_370_851_140_000  # 9999-01-01 23:59 UTC
 
