@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-25 (task 1.16)_
+_Last updated: 2026-12-25 (task 1.17)_
 
 ## Completed
 
@@ -298,13 +298,27 @@ _Last updated: 2026-12-25 (task 1.16)_
   - 559 tests pass in a clean copy: 76 ledger, 428 research, 30 sizing, 15 margin and 10 pre-trade. The 533 earlier ones are
     unchanged. Full discovery keeps the same 602 experimental failure entries. 57 wrong variants have no test; the engine is
     right in these cases.
+  - The owner accepted it on 2026-12-25, including its decisions and documented limitations. The 57 test gaps stay documented;
+    closing them is deferred.
+  - Published on `main` as `2004310`.
+- Task 1.17: explicit strategy direction in the offline research replay (`btclab/research/`, tests in
+  `tests/research/test_direction.py` and `tests/research/test_direction_journal.py`). The spec, results and limits are in
+  `docs/explicit-direction-1.17.md`.
+  - With the new field `Signal.direction`, a strategy names the side itself: `"long"` or `"short"`. It replaces the color of the
+    candle, also of a flat one, for entries, for the check that a reversal is opposite, and for the entry after the close.
+    Everything else is unchanged, and a signal without it behaves as before. There is no new setting.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). A fresh Critical inspect review ended with
+    PASS on 2026-12-25. Its two minor findings, sentences in the documents, were corrected. The code needed no correction.
+  - 568 tests pass in a clean copy: 76 ledger, 437 research, 30 sizing, 15 margin and 10 pre-trade. The 559 earlier ones are
+    unchanged. Full discovery keeps the same 602 experimental failure entries. 22 wrong variants have no test; the engine is
+    right in these cases.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.16 is committed locally on top of `a4395c3` and waits for the owner's acceptance.
+None. Task 1.17 is committed locally on top of `2004310` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -313,8 +327,8 @@ None. Task 1.16 is committed locally on top of `a4395c3` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.15; not 1.16) as a fast-forward to
-  `origin/main`. The 1.15 authorization covered one push, was used on 2026-12-25 for `a4395c3` and
+  has been granted per task only (0.1, then 1.1 to 1.16; not 1.17) as a fast-forward to
+  `origin/main`. The 1.16 authorization covered one push, was used on 2026-12-25 for `2004310` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -469,7 +483,7 @@ None. Task 1.16 is committed locally on top of `a4395c3` and waits for the owner
   waits. One order whose delay never starts again, distinct stable fill IDs, no competing exit, and a reversal opens only when
   flat and in time. A payment posts to cash in full and once, and counts for the margin as payment × open quantity / quantity
   held at its effective time, also if it is late. If timing leaves that quantity unknown, the run is `UNRESOLVED`.
-- Partial exits (1.16), chosen in the specification and waiting for the owner's acceptance:
+- Partial exits (1.16), chosen in the specification and accepted by the owner on 2026-12-25:
   - the option is `Config.partial_exits` and needs no other one. Its fills are `<order>:<k>`, also if one fill closes all;
   - with it, `Config` refuses a step so fine that a multiple of it could exceed the 34 digits of the ledger;
   - a quote that allows no valid fill is not used up, and it is not a possible exit of a frozen account;
@@ -482,7 +496,16 @@ None. Task 1.16 is committed locally on top of `a4395c3` and waits for the owner
 - Partial exits (1.16), decided by the owner on 2026-12-25 after the third review: only a funding total that a margin check
   needs can raise the range error of `margin_state`. If the whole position is in breach with a total in range, the breach counts, and the
   total of the rest is not needed, also if it is 10^19 USDT or more in size.
-- Not approved by the 0.1 or 1.1 to 1.16 authorizations: changes to the PRD's funding
+- Explicit direction (1.17), required by the owner: an optional last field of `Signal`, only `"long"`, `"short"` or `None`. Without it
+  the candle color decides as before. With it the color does not matter, also on a flat candle; prices, times, finality, deadlines,
+  risk checks, sizing, protection and quote rules stay. The same direction holds for the entry, the reversal check and the entry
+  after the close. A reversal still needs `Config.reversals` and `reverse=True`, and a `CloseRequest` only closes. No new setting.
+- Explicit direction (1.17), chosen in the specification and waiting for the owner's acceptance:
+  - the same ID with another direction is a conflict, also if a direction is only added that equals the color of the candle;
+  - in consecutive runs a final candle that an earlier signal reported gives no second chance, also with another direction (rule of
+    task 1.13);
+  - the trace has no new field. The `side` of the `DECISION` record shows the direction that was used.
+- Not approved by the 0.1 or 1.1 to 1.17 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -567,10 +590,11 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.16 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: accept task 1.17 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
-30 for task 1.15, 57 for task 1.16). Then choose the next task. Open candidates: the rest of A8 and A11, quantity and lot
-rules for sub-minimum residuals, and the accepted trace limitations of 1.3.
+30 for task 1.15, 57 for task 1.16, 22 for task 1.17); the owner has deferred those of task 1.16. Then choose the next task.
+Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
+of 1.3.
 
 Leveraged trading stays disabled. Exchange reconciliation, outage detection, milestone 1,
 production and live trading are open. Nothing further is approved.

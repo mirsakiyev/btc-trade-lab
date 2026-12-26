@@ -564,6 +564,9 @@ class _State:
 
     def decide(self, r, *, after_close=False):
         b, c = r.bar, self.cfg
+        direction = r.direction
+        if direction is None and b.close != b.open:
+            direction = "long" if b.close > b.open else "short"
         reversing = r.reverse and not after_close
         info = dict(signal_id=r.source_id, bar_id=b.source_id, interval=(b.start, b.end))
         overlap = self.start is not None and self.start < b.end and (self.end is None or b.start < self.end)
@@ -589,10 +592,10 @@ class _State:
                 type(s) is Signal and s is not r and s.bar.final and s.bar.end >= b.end
                 for s in self.seen.values()):
             self.log("IGNORED", reason="OLD_CANDLE", **info)
-        elif b.close == b.open:
+        elif direction is None:
             self.log("NO_TRADE", reason="FLAT_BAR", **info)
         elif reversing:
-            if (b.close > b.open) == self.long:
+            if (direction == "long") == self.long:
                 self.log("IGNORED", reason="SAME_SIDE", **info)
             else:
                 self.reversal = r
@@ -604,9 +607,9 @@ class _State:
                 self.attempt_id = f"{self.run_id}:{self.number}"
                 identity["attempt_id"] = self.attempt_id
                 self.approval = None
-            self.signal, self.long = r.source_id, b.close > b.open
+            self.signal, self.long = r.source_id, direction == "long"
             self.levels = c.long if self.long else c.short
-            self.log("DECISION", side="long" if self.long else "short",
+            self.log("DECISION", side=direction,
                      stop=self.levels and self.levels.stop, target=self.levels and self.levels.target,
                      **info, **identity)
             reason = self.reject(b.close)

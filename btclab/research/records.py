@@ -172,6 +172,7 @@ class Signal(_Source):
     bar: MinuteBar
     available_at: int = field(compare=False)
     reverse: bool = False
+    direction: str | None = None
 
     def __post_init__(self):
         super().__post_init__()
@@ -180,6 +181,8 @@ class Signal(_Source):
         object.__setattr__(self, "bar", replace(self.bar))
         require(not self.bar.final or self.available_at >= self.bar.end, "early final signal")
         require(type(self.reverse) is bool, "expected boolean reverse")
+        if self.direction is not None:
+            require(type(self.direction) is str and self.direction in ("long", "short"), "invalid direction")
 
 
 @dataclass(frozen=True)

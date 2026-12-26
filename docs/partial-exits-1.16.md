@@ -1,8 +1,10 @@
 # Task 1.16 — Partial market exit fills
 
-Status: implemented, waiting for the owner's acceptance. All three independent reviews ended with FAIL. The findings of the
-first two are corrected. For the one of the third the owner decided on 2026-12-25 to keep the engine and to state the limit of the
-funding totals precisely (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-25, including its decisions and documented limitations. Published on `main` as
+`2004310`; the authorization for that one push is used and has expired. All three independent reviews ended with FAIL, and
+these verdicts stand. The findings of the first two are corrected. For the one of the third the owner decided on 2026-12-25, after
+the funding boundary had been verified, to keep the engine and to state the limit of the funding totals precisely (see Results). The
+57 known test gaps stay documented, and closing them is deferred. Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 

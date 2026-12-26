@@ -22,8 +22,9 @@ unresolved. A simulated fill is always labelled with its evidence.
   Task 1.12 adds a record with which a strategy requests a market exit
   (`docs/strategy-exits-1.12.md`), Task 1.13 an option for one trade after another
   (`docs/consecutive-trades-1.13.md`), Task 1.14 one for explicit reversals between them
-  (`docs/position-reversals-1.14.md`), and Task 1.16 one for market exits in several fills
-  (`docs/partial-exits-1.16.md`).
+  (`docs/position-reversals-1.14.md`), Task 1.16 one for market exits in several fills
+  (`docs/partial-exits-1.16.md`), and Task 1.17 a signal that names its side itself instead of
+  leaving it to the candle color (`docs/explicit-direction-1.17.md`).
   Never import `btclab.replay` or `tests.replay`. The `Account` is the only
   place where cash, fees, funding and position change.
 - One run = one instrument, one fully collateralized 10,000 USDT account, at
