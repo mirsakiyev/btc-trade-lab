@@ -1,7 +1,8 @@
 # Task 1.18 — End-to-end compounding and recovery
 
-Status: implemented, waiting for the owner's acceptance. The first independent review ended with FAIL, the second one, of the
-corrected tests, with PASS (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-26 with its documented limitations. Published on `main` as `3fbb3aa`; the authorization for
+that one push is used and has expired. The first independent review ended with FAIL, the second one, of the corrected tests, with PASS
+(see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -95,6 +96,15 @@ Python 3.12.10.
     not reduced;
   - with fees, the second size from the opening cash if the request is not reduced;
   - the direction ignored only without fees and with a request of 0.05 BTC.
+
+## External verification before the push
+
+Required by the owner and passed on 2026-12-26, on an export of the committed files. It is not an automated test and is separate from
+the results above.
+
+In the loss cases the second candle was widened to include the stop trade of trade 1: a low of 96,000 after a first long, a high of
+104,000 after a first short. This changed no execution or accounting outcome: the three tests passed, and 152 abrupt exits recovered
+identically. The committed fixtures are unchanged, so the last limit below stays, as do the five test gaps. A4 and A11 remain partially covered.
 
 ## Limits
 

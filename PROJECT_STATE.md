@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-26 (task 1.18)_
+_Last updated: 2026-12-26 (task 1.19)_
 
 ## Completed
 
@@ -332,13 +332,30 @@ _Last updated: 2026-12-26 (task 1.18)_
     right in these cases.
   - Coverage, offline and synthetic at 1x only: of A11, sizing a second trade from settled equity up to its fill and stop; of A4,
     recovery of cash, position, orders and protection after a process exit in these two calls. The rest of both tests is open.
+  - Before the push the owner required one external verification. It passed on 2026-12-26 on an export of the committed files: widening
+    the loss-case candles to include the stop trades changed no execution or accounting outcome, all three tests passed, and all 152 abrupt
+    exits recovered identically. It is not an automated test; the committed fixtures, the candle-range limit and the five test gaps stay.
+  - The owner accepted it on 2026-12-26 with its documented limitations. A4 and A11 remain partially covered.
+  - Published on `main` as `3fbb3aa`.
+- Task 1.19: offline candle aggregation (`btclab/candles.py`, tests in `tests/test_candles.py`). The spec, results and limits are in
+  `docs/candle-aggregation-1.19.md`.
+  - One standalone batch function builds complete 5m, 15m, 30m, 1h, 4h and 1d candles from finalized minutes with their times of
+    availability. A candle is available when its last required minute is. Nothing uses it yet; `MinuteBar`, the replay and its engine version
+    are unchanged, so run files of `3fbb3aa` stay readable.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). Both allowed correction runs were used. The first two fresh Critical
+    inspect reviews ended with FAIL on 2026-12-26: input objects altered or built to change while they are read got past the validation. The
+    third one, of the final version, ended with PASS on 2026-12-26, without findings. No review found a wrong candle for ordinary bars. All
+    verdicts stand as recorded.
+  - 590 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade and 19 candles. The 571 earlier ones are
+    unchanged. The experimental replay keeps the same 602 failure entries. 34 wrong variants have no test; the module is right in these
+    cases.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.18 is committed locally on top of `34373db` and waits for the owner's acceptance.
+None. Task 1.19 is committed locally on top of `3fbb3aa` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -347,8 +364,8 @@ None. Task 1.18 is committed locally on top of `34373db` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.17; not 1.18) as a fast-forward to
-  `origin/main`. The 1.17 authorization covered one push, was used on 2026-12-26 for `34373db` and
+  has been granted per task only (0.1, then 1.1 to 1.18; not 1.19) as a fast-forward to
+  `origin/main`. The 1.18 authorization covered one push, was used on 2026-12-26 for `3fbb3aa` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -525,7 +542,20 @@ None. Task 1.18 is committed locally on top of `34373db` and waits for the owner
   - in consecutive runs a final candle that an earlier signal reported gives no second chance, also with another direction (rule of
     task 1.13);
   - the trace has no new field. The `side` of the `DECISION` record shows the direction that was used.
-- Not approved by the 0.1 or 1.1 to 1.18 authorizations: changes to the PRD's funding
+- Candle aggregation (1.19), required by the owner: one contract, basis and timeframe per call; UTC intervals aligned to midnight; every
+  distinct final minute is needed, forming bars are ignored and incomplete intervals skipped; exact values, and a volume only if every
+  minute has one; identical final data counts once at its earliest availability, and a final minute available before its end is refused.
+- Candle aggregation (1.19), chosen in the specification and waiting for the owner's acceptance:
+  - refused input and conflicts raise an error for the whole call, also in an interval that would be skipped, and also if another
+    delivery of an early minute is in time;
+  - contract, basis and ID of forming bars are checked too. As in the replay, a forming bar reserves its ID, so its final version needs
+    another one;
+  - a missing volume and a given one for the same final minute compete, also `None` and zero;
+  - the input is a list or tuple of plain tuples, and an empty one gives an empty result. Every bar is validated again and copied, and
+    its fields must have the plain types that `MinuteBar` stores;
+  - a call with both refused input and a conflict raises the plain `ResearchError`, in every order;
+  - numbers count by value: 2 and 2.0 are the same data, and the trailing zeros of a result are not defined.
+- Not approved by the 0.1 or 1.1 to 1.19 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -595,6 +625,8 @@ settings are catalog-listed but unconfirmed until first use.
 - Partial exits, details in `docs/partial-exits-1.16.md` under Limits: the open part stays exposed while the exit waits for new
   quotes, a rest that no quote can close stays pending for good, and a nonzero payment in the millisecond of a partial fill
   freezes the run.
+- Candle aggregation, details in `docs/candle-aggregation-1.19.md` under Limits: it trusts the given times of availability, a year of minutes
+  takes about 16 to 21 seconds, and bars manipulated so that reading an attribute runs foreign code are not caught.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -610,9 +642,9 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.18 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: accept task 1.19 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
-30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18); the owner has deferred those of task 1.16.
+30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19); the owner has deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.
