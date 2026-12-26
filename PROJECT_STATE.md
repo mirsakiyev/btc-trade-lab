@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-26 (task 1.19)_
+_Last updated: 2026-12-26 (task 1.20)_
 
 ## Completed
 
@@ -340,7 +340,7 @@ _Last updated: 2026-12-26 (task 1.19)_
 - Task 1.19: offline candle aggregation (`btclab/candles.py`, tests in `tests/test_candles.py`). The spec, results and limits are in
   `docs/candle-aggregation-1.19.md`.
   - One standalone batch function builds complete 5m, 15m, 30m, 1h, 4h and 1d candles from finalized minutes with their times of
-    availability. A candle is available when its last required minute is. Nothing uses it yet; `MinuteBar`, the replay and its engine version
+    availability. A candle is available when its last required minute is. `MinuteBar`, the replay and its engine version
     are unchanged, so run files of `3fbb3aa` stay readable.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). Both allowed correction runs were used. The first two fresh Critical
     inspect reviews ended with FAIL on 2026-12-26: input objects altered or built to change while they are read got past the validation. The
@@ -349,13 +349,31 @@ _Last updated: 2026-12-26 (task 1.19)_
   - 590 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade and 19 candles. The 571 earlier ones are
     unchanged. The experimental replay keeps the same 602 failure entries. 34 wrong variants have no test; the module is right in these
     cases.
+  - Before the push the owner required a check of two smaller choices, the error for a call that breaks two rules and numbers that count by
+    value. It passed on 2026-12-26: neither restricts valid data or changes a candle.
+  - The owner accepted it on 2026-12-26, including its decisions, documented limitations and test gaps.
+  - Published on `main` as `690e4bc`.
+- Task 1.20: offline indicators and warm-up (`btclab/indicators.py`, tests in `tests/test_indicators.py`). The spec, results and limits are
+  in `docs/indicators-1.20.md`.
+  - Four standalone functions on the candles of task 1.19: true range, ATR(10), WMA and HMA(55), as the default modes of SuperTrend and Hull
+    Suite need them. There is one reading per candle, `None` during warm-up, and each value carries the latest availability of the
+    candles that it depends on. Nothing uses them yet; aggregation, the replay and its engine version are unchanged.
+  - No parity with Pine is claimed. The square root window of 7 agrees with the Pine v4 source; the half length of 27, the start of ATR and
+    Pine's rounding are unverified assumptions.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). Both allowed corrections were used. The first two fresh Critical inspect
+    reviews ended with FAIL on 2026-12-26: the first because extremely long or small numbers raised decimal errors, the second only because of
+    two sentences of the spec. The third one, of the final version, ended with PASS on 2026-12-26, without findings. No review found a wrong
+    value or a time that was too early. All verdicts stand as recorded.
+  - 607 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade, 19 candles and 17 indicators. The 590 earlier
+    ones are unchanged. The experimental replay keeps the same 602 failure entries. 59 wrong variants have no test; the module is right in
+    these cases.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.19 is committed locally on top of `3fbb3aa` and waits for the owner's acceptance.
+None. Task 1.20 is committed locally on top of `690e4bc` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -364,8 +382,8 @@ None. Task 1.19 is committed locally on top of `3fbb3aa` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.18; not 1.19) as a fast-forward to
-  `origin/main`. The 1.18 authorization covered one push, was used on 2026-12-26 for `3fbb3aa` and
+  has been granted per task only (0.1, then 1.1 to 1.19; not 1.20) as a fast-forward to
+  `origin/main`. The 1.19 authorization covered one push, was used on 2026-12-26 for `690e4bc` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -545,7 +563,7 @@ None. Task 1.19 is committed locally on top of `3fbb3aa` and waits for the owner
 - Candle aggregation (1.19), required by the owner: one contract, basis and timeframe per call; UTC intervals aligned to midnight; every
   distinct final minute is needed, forming bars are ignored and incomplete intervals skipped; exact values, and a volume only if every
   minute has one; identical final data counts once at its earliest availability, and a final minute available before its end is refused.
-- Candle aggregation (1.19), chosen in the specification and waiting for the owner's acceptance:
+- Candle aggregation (1.19), chosen in the specification and accepted by the owner on 2026-12-26:
   - refused input and conflicts raise an error for the whole call, also in an interval that would be skipped, and also if another
     delivery of an early minute is in time;
   - contract, basis and ID of forming bars are checked too. As in the replay, a forming bar reserves its ID, so its final version needs
@@ -555,7 +573,19 @@ None. Task 1.19 is committed locally on top of `3fbb3aa` and waits for the owner
     its fields must have the plain types that `MinuteBar` stores;
   - a call with both refused input and a conflict raises the plain `ResearchError`, in every order;
   - numbers count by value: 2 and 2.0 are the same data, and the trailing zeros of a result are not defined.
-- Not approved by the 0.1 or 1.1 to 1.19 authorizations: changes to the PRD's funding
+- Indicators (1.20), required by the owner: TR starts with high minus low; ATR(10) starts with the mean of ten true ranges and continues with
+  Wilder smoothing; WMA weights 1 to n; HMA(55) on closes from WMA(27), WMA(55) and WMA(7). One chronological batch per series; mixed series,
+  duplicates, a wrong order and gaps are refused, and everything is computed again after a repair. No strategy logic, and no claim of Pine
+  parity without reference evidence.
+- Indicators (1.20), chosen in the specification and waiting for the owner's acceptance:
+  - refused input raises an error for the whole call; a gap gives no partial result;
+  - during warm-up the availability is `None` too, not only the value;
+  - the lengths of ATR and HMA are fixed; only the WMA length is an argument;
+  - TR is exact; ATR, WMA and HMA are rounded to 50 significant digits. ATR is rounded on each bar, WMA and HMA only once at the end;
+  - a value counts every candle that its formula reads, also if that candle did not change the result, for example a previous close that did
+    not decide a true range;
+  - every candle is checked again, except for its volume, which is not used.
+- Not approved by the 0.1 or 1.1 to 1.20 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -626,7 +656,10 @@ settings are catalog-listed but unconfirmed until first use.
   quotes, a rest that no quote can close stays pending for good, and a nonzero payment in the millisecond of a partial fill
   freezes the run.
 - Candle aggregation, details in `docs/candle-aggregation-1.19.md` under Limits: it trusts the given times of availability, a year of minutes
-  takes about 16 to 21 seconds, and bars manipulated so that reading an attribute runs foreign code are not caught.
+  takes about 16 to 21 seconds, and bars manipulated so that reading an attribute runs foreign code are not caught. The written form of a
+  number (2 or 2.0) is not defined, so a later task that stores or hashes candles as text must first bring numbers into one form.
+- Indicators, details in `docs/indicators-1.20.md` under Limits: ATR can depend on where the batch begins, an unrepaired gap gives no result, and
+  agreement with Pine is unproven.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -642,9 +675,10 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.19 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: accept task 1.20 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
-30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19); the owner has deferred those of task 1.16.
+30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20); the owner has
+deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.

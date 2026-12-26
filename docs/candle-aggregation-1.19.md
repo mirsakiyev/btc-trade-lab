@@ -1,12 +1,14 @@
 # Task 1.19 — Offline candle aggregation
 
-Status: implemented, waiting for the owner's acceptance. The first two independent reviews ended with FAIL, the third one, of the final
-version, with PASS (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-26, including its decisions and documented limitations. Published on `main` as `690e4bc`. The
+first two independent reviews ended with FAIL, the third one, of the final version, with PASS (see Results). Project-authored
+specification; all values are synthetic.
 
 ## Purpose and scope
 
 One standalone batch function that builds complete 5m, 15m, 30m, 1h, 4h and 1d candles from finalized minutes. It reads no files,
-clock, network or stored state. Nothing uses it yet: `MinuteBar`, the replay, its journal and the ledger are unchanged.
+clock, network or stored state. `MinuteBar`, the replay, its journal and the ledger are unchanged. Since Task 1.20 the standalone
+indicators (`docs/indicators-1.20.md`) take its candles as input; nothing else uses it.
 
 Out of scope: streaming, storage, indicators, strategy logic, exchange access, replay integration.
 
@@ -77,6 +79,9 @@ Python 3.12.10.
   - The second, FAIL: the copy of a bar trusted the bar. A field object that runs code could change another bar, and altered metadata
     could hide a volume or the final flag. Some altered fields raised other errors, and the order of rules 6 and 7 was not written down.
   - The third, of the final version, PASS, without findings.
+- **Before the push** the owner asked for a check of two choices: the plain `ResearchError` for a call that breaks rules 6 and 7, and
+  numbers that count by value. Neither restricts valid data or changes a candle. In 20,000 random batches extra trailing zeros never
+  changed a value.
 - **Known test gaps**: 34 wrong versions that no test notices, 23 named by the third review and 11 found before. The module is right in
   these cases. They concern:
   - intervals: dates before 1970, negative times of availability, and in three ways complete candles after a gap;
@@ -93,6 +98,8 @@ Python 3.12.10.
 
 - One batch in memory. A year of minutes (525,600) takes about 16 to 21 seconds, mostly for the validated copies.
 - The function trusts the given times of availability. It cannot notice that a time is wrong, only that it is too early.
+- The written form of a number is not defined. If the same minute arrives twice at the same time, once as 2 and once as 2.0, the order of
+  the input decides which form the candle shows. A later task that stores or hashes candles as text must first bring numbers into one form.
 - A bar can be manipulated so that merely reading one of its attributes runs foreign code, for example with a prepared key in its instance
   dictionary. Such code could change other bars. This is not prevented; the callers are our own programs. The third review reproduced it
   and considers the limit reasonable.
