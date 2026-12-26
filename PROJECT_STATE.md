@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-26 (task 1.20)_
+_Last updated: 2026-12-26 (task 1.21)_
 
 ## Completed
 
@@ -357,7 +357,7 @@ _Last updated: 2026-12-26 (task 1.20)_
   in `docs/indicators-1.20.md`.
   - Four standalone functions on the candles of task 1.19: true range, ATR(10), WMA and HMA(55), as the default modes of SuperTrend and Hull
     Suite need them. There is one reading per candle, `None` during warm-up, and each value carries the latest availability of the
-    candles that it depends on. Nothing uses them yet; aggregation, the replay and its engine version are unchanged.
+    candles that it depends on. Aggregation, the replay and its engine version are unchanged.
   - No parity with Pine is claimed. The square root window of 7 agrees with the Pine v4 source; the half length of 27, the start of ATR and
     Pine's rounding are unverified assumptions.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). Both allowed corrections were used. The first two fresh Critical inspect
@@ -367,13 +367,34 @@ _Last updated: 2026-12-26 (task 1.20)_
   - 607 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade, 19 candles and 17 indicators. The 590 earlier
     ones are unchanged. The experimental replay keeps the same 602 failure entries. 59 wrong variants have no test; the module is right in
     these cases.
+  - Before the push the owner required one external verification. It passed on 2026-12-26 on an export of `1b07689`, on 5m and 4h candles with
+    one late candle: HMA(55) released candle 3 at bar 64, ATR(10) kept depending on it, all 65 values equalled the history without a delay, and
+    appended candles changed no earlier result. It is not an automated test, so the 59 test gaps stay.
+  - The owner accepted it on 2026-12-26, including its six decisions and documented limitations.
+  - Published on `main` as `1b07689`.
+- Task 1.21: signals of strategy #02, SuperTrend, on 5m candles (`btclab/supertrend.py`, tests in `tests/test_supertrend.py`). The spec, results
+  and limits are in `docs/supertrend-1.21.md`.
+  - One standalone function on the candles of task 1.19 and the ATR of task 1.20, with the default settings of the original Pine v4 source. Each
+    candle gets one record that tells warm-up, no flip, a raw trend flip and a signal inside the original date window apart, with the end
+    of the candle and the time at which the result was available.
+  - Signals only: no orders, no replay integration, and the strategy stays inactive. Aggregation, the indicators, the replay and its engine
+    version are unchanged.
+  - No parity with TradingView is claimed; A9 is open. The start of Pine's ATR, its rounding, the first candle and UTC for the date window are
+    unverified assumptions.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first fresh Critical inspect review ended with FAIL on 2026-12-26: a
+    malformed volume is accepted without the spec saying so, and one sentence of the spec was wrong for crossed bands. One of the two allowed
+    corrections was used, only in the documents. The second fresh review ended with PASS on 2026-12-26, without findings. Neither review found a
+    wrong band, trend, flip, signal or time. Both verdicts stand as recorded.
+  - 617 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade, 19 candles, 17 indicators and 10 SuperTrend.
+    The 607 earlier ones are unchanged. The experimental replay keeps the same 602 failure entries. 47 wrong variants have no test; the
+    module is right in these cases.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.20 is committed locally on top of `690e4bc` and waits for the owner's acceptance.
+None. Task 1.21 is committed locally on top of `1b07689` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -382,8 +403,8 @@ None. Task 1.20 is committed locally on top of `690e4bc` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.19; not 1.20) as a fast-forward to
-  `origin/main`. The 1.19 authorization covered one push, was used on 2026-12-26 for `690e4bc` and
+  has been granted per task only (0.1, then 1.1 to 1.20; not 1.21) as a fast-forward to
+  `origin/main`. The 1.20 authorization covered one push, was used on 2026-12-26 for `1b07689` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -577,7 +598,7 @@ None. Task 1.20 is committed locally on top of `690e4bc` and waits for the owner
   Wilder smoothing; WMA weights 1 to n; HMA(55) on closes from WMA(27), WMA(55) and WMA(7). One chronological batch per series; mixed series,
   duplicates, a wrong order and gaps are refused, and everything is computed again after a repair. No strategy logic, and no claim of Pine
   parity without reference evidence.
-- Indicators (1.20), chosen in the specification and waiting for the owner's acceptance:
+- Indicators (1.20), chosen in the specification and accepted by the owner on 2026-12-26:
   - refused input raises an error for the whole call; a gap gives no partial result;
   - during warm-up the availability is `None` too, not only the value;
   - the lengths of ATR and HMA are fixed; only the WMA length is an argument;
@@ -585,7 +606,19 @@ None. Task 1.20 is committed locally on top of `690e4bc` and waits for the owner
   - a value counts every candle that its formula reads, also if that candle did not change the result, for example a previous close that did
     not decide a true range;
   - every candle is checked again, except for its volume, which is not used.
-- Not approved by the 0.1 or 1.1 to 1.20 authorizations: changes to the PRD's funding
+- SuperTrend signals (1.21), required by the owner: offline signals only, original default settings only, and the original date window, which
+  is inclusive and uses the opening time of the candle. HL2, ATR(10) and multiplier 3; the original band recursion and initialization; the
+  trend starts at +1 without a buy; strict comparisons with the previous bands and the fallback of the source without them; no repeated
+  signal; the trend also runs outside the window; late signals keep their real availability. Standalone, without a strategy framework.
+- SuperTrend signals (1.21), chosen in the specification and waiting for the owner's acceptance:
+  - the date window is read as UTC;
+  - a short is possible on bar 10, where the source compares the close with the bands of the same bar;
+  - during warm-up every field except the end of the candle is `None`, also the trend;
+  - one record per candle with separate fields for the raw flip and for the signal inside the window;
+  - bands are exact and not rounded; only the ATR in them is, as in task 1.20;
+  - only candles of 5m with the basis `last` are accepted, and refused input raises an error for the whole call;
+  - the volume of a candle is neither used nor checked, as the owner accepted for task 1.20.
+- Not approved by the 0.1 or 1.1 to 1.21 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -658,6 +691,8 @@ settings are catalog-listed but unconfirmed until first use.
 - Candle aggregation, details in `docs/candle-aggregation-1.19.md` under Limits: it trusts the given times of availability, a year of minutes
   takes about 16 to 21 seconds, and bars manipulated so that reading an attribute runs foreign code are not caught. The written form of a
   number (2 or 2.0) is not defined, so a later task that stores or hashes candles as text must first bring numbers into one form.
+- SuperTrend signals, details in `docs/supertrend-1.21.md` under Limits: bands and trend can depend on where the batch begins, an unrepaired gap
+  gives no result, and agreement with TradingView is unproven.
 - Indicators, details in `docs/indicators-1.20.md` under Limits: ATR can depend on where the batch begins, an unrepaired gap gives no result, and
   agreement with Pine is unproven.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
@@ -675,10 +710,10 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.20 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: accept task 1.21 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
-30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20); the owner has
-deferred those of task 1.16.
+30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
+47 for task 1.21); the owner has deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.

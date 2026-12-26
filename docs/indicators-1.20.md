@@ -1,13 +1,14 @@
 # Task 1.20 — Offline indicators and warm-up
 
-Status: implemented, waiting for the owner's acceptance. The first two independent reviews ended with FAIL, the third one, of the final
-version, with PASS (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-26, including its six decisions and documented limitations. Published on `main` as `1b07689` on the
+same day. The first two independent reviews ended with FAIL, the third one, of the final version, with PASS (see Results).
+Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
 Four standalone calculations on the candles of Task 1.19: true range, ATR(10), WMA and HMA(55). The default modes of the
-SuperTrend and Hull Suite strategies build on them. Nothing uses them yet. Aggregation, the replay, its journal and the ledger are
-unchanged.
+SuperTrend and Hull Suite strategies build on them. Since Task 1.21 the SuperTrend signals (`docs/supertrend-1.21.md`) use ATR; nothing else
+uses the functions. Aggregation, the replay, its journal and the ledger are unchanged.
 
 Out of scope: strategy logic and signals, streaming, storage, caching, other lengths of ATR and HMA, other averages.
 
@@ -97,6 +98,11 @@ Python 3.12.10.
   - The second, FAIL, only for two sentences of this document: that a late candle always delays the results that depend on it, and that the
     functions keep no state, although the shared decimal context keeps its diagnostic flags.
   - The third, of the final version, PASS, without findings.
+- **External verification** before the push, required by the owner and passed on 2026-12-26 on an export of `1b07689`, on 5m and on 4h
+  candles: 65 candles with varying prices, on time except candle 3, which arrived eight seconds after the close of candle 64. HMA(55) of
+  candle 63 waited for it, and HMA(55) of candle 64 was on time, because candle 3 had left its window. ATR(10) of both candles waited for it.
+  All 65 values equalled those of the history without a delay, and candles appended later changed no earlier result. It is not an automated
+  test, so the 59 test gaps stay.
 - **Known test gaps**: 59 wrong versions that no test notices, all named by the reviews. The module is right in these cases. They concern:
   - dates and times (12): starts, ends and availability around 1970, only whole seconds, minutes or intervals, equal arrivals, very large
     times, a delay of more than a day;
