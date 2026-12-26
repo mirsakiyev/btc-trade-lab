@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-25 (task 1.15)_
+_Last updated: 2026-12-25 (task 1.16)_
 
 ## Completed
 
@@ -279,13 +279,32 @@ _Last updated: 2026-12-25 (task 1.15)_
     tests are unchanged. 533 tests pass in a clean copy: 76 ledger, 402 research, 30 sizing, 15 margin and 10 pre-trade.
     Full discovery keeps the same 602 experimental failure entries. 30 wrong variants have no test; the engine is right in
     these cases.
+  - The owner accepted it on 2026-12-25, including its decisions, documented limitations and test gaps, and the change from
+    `SIZE` to `OLD_QUOTE` or a waiting exit.
+  - Published on `main` as `a4395c3`.
+- Task 1.16: partial market exit fills in the offline research replay (`btclab/research/`, tests in
+  `tests/research/test_partial_exit.py` and `tests/research/test_partial_exit_journal.py`). The spec, results and limits are in
+  `docs/partial-exits-1.16.md`.
+  - With the new option `Config.partial_exits`, a stop, target, close request or the closing leg of a reversal fills in parts,
+    each at its own quote, until the position is flat. It stays one order with one delay; the fills are numbered. A fill
+    never leaves a quantity that could not be closed. Funding posts to cash in full, and the margin check counts the share of
+    the open part. The option is off by default, and then nothing changes.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). Both allowed correction runs were used. All three fresh
+    Critical inspect reviews ended with FAIL on 2026-12-25. The findings of the first two are corrected: a rest with more
+    than 34 digits, and debits in the millisecond of a partial fill. The third has one finding: with a funding total next to
+    10^19 USDT the check records a breach where the review expects an error. Claude checked it against the rules and tests of
+    task 1.9 and found no violation. The owner decided on 2026-12-25 to keep the engine and to correct only the documents, without
+    another review. All three verdicts stand as recorded.
+  - 559 tests pass in a clean copy: 76 ledger, 428 research, 30 sizing, 15 margin and 10 pre-trade. The 533 earlier ones are
+    unchanged. Full discovery keeps the same 602 experimental failure entries. 57 wrong variants have no test; the engine is
+    right in these cases.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.15 is committed locally on top of `810127a` and waits for the owner's acceptance.
+None. Task 1.16 is committed locally on top of `a4395c3` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -294,8 +313,8 @@ None. Task 1.15 is committed locally on top of `810127a` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.14; not 1.15) as a fast-forward to
-  `origin/main`. The 1.14 authorization covered one push, was used on 2026-12-25 for `810127a` and
+  has been granted per task only (0.1, then 1.1 to 1.15; not 1.16) as a fast-forward to
+  `origin/main`. The 1.15 authorization covered one push, was used on 2026-12-25 for `a4395c3` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -445,7 +464,25 @@ None. Task 1.15 is committed locally on top of `810127a` and waits for the owner
   enough, while a newer quote may repeat price and size. Estimated exits use no quote. With only a used quote an entry is
   `MISSED` (`OLD_QUOTE`), an exit stays pending, and a breach freezes without a liquidation. No new setting, partial fill,
   remaining size or order book.
-- Not approved by the 0.1 or 1.1 to 1.15 authorizations: changes to the PRD's funding
+- Partial exits (1.16), required by the owner: opt-in; only stops, targets, close requests and the closing leg of reversals.
+  Each fill is the largest valid quantity for the quote and never leaves an unclosable rest; without a valid one the exit
+  waits. One order whose delay never starts again, distinct stable fill IDs, no competing exit, and a reversal opens only when
+  flat and in time. A payment posts to cash in full and once, and counts for the margin as payment × open quantity / quantity
+  held at its effective time, also if it is late. If timing leaves that quantity unknown, the run is `UNRESOLVED`.
+- Partial exits (1.16), chosen in the specification and waiting for the owner's acceptance:
+  - the option is `Config.partial_exits` and needs no other one. Its fills are `<order>:<k>`, also if one fill closes all;
+  - with it, `Config` refuses a step so fine that a multiple of it could exceed the 34 digits of the ledger;
+  - a quote that allows no valid fill is not used up, and it is not a possible exit of a frozen account;
+  - a payment effective in the millisecond of a partial fill is treated like one at the entry or the last exit fill: not
+    posted, and if nonzero the run is `UNRESOLVED`;
+  - a debit in the millisecond of a partial fill can burden only the rest, in full. The check of that millisecond covers this
+    order too, and later checks keep assuming the debit, although it never posts;
+  - margin decisions use exact fractions; the trace shows funding shares cut off after eight decimals;
+  - a breach during a partly filled exit freezes and never liquidates, because an exit is pending.
+- Partial exits (1.16), decided by the owner on 2026-12-25 after the third review: only a funding total that a margin check
+  needs can raise the range error of `margin_state`. If the whole position is in breach with a total in range, the breach counts, and the
+  total of the rest is not needed, also if it is 10^19 USDT or more in size.
+- Not approved by the 0.1 or 1.1 to 1.16 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -500,7 +537,8 @@ settings are catalog-listed but unconfirmed until first use.
   are checked. A breach between two marks, inside a gap, or while the mark is missing or too old is
   not seen until the next eligible mark. A frozen run cannot be resolved manually. A check with a fresh
   mark raises an error if its lowest funding total is 10^19 USDT or more in size, or, without a breach,
-  if the recorded total is.
+  if the recorded total is. With a possible partial exit this holds for the whole position first, and for the rest only if
+  the whole is not in breach.
 - Ordinary exits of task 1.3 follow the order of the stream for simultaneous quotes, and for a stop trade in the
   same millisecond as a second gap start. This can decide a fill or a payment, also without `PreTrade`.
 - Simulated liquidation, details in `docs/simulated-liquidation-1.10.md` under Limits: one simple closing rule,
@@ -511,6 +549,9 @@ settings are catalog-listed but unconfirmed until first use.
 - Consumed liquidity, details in `docs/consumed-liquidity-1.15.md` under Limits: a large quote serves only one fill, so an
   entry can be missed or an exit delayed although size was left. A newer quote counts as new liquidity, also if it repeats
   the old one.
+- Partial exits, details in `docs/partial-exits-1.16.md` under Limits: the open part stays exposed while the exit waits for new
+  quotes, a rest that no quote can close stays pending for good, and a nonzero payment in the millisecond of a partial fill
+  freezes the run.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -526,9 +567,9 @@ settings are catalog-listed but unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.15 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: accept task 1.16 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
-30 for task 1.15). Then choose the next task. Open candidates: the rest of A8 and A11, quantity and lot
+30 for task 1.15, 57 for task 1.16). Then choose the next task. Open candidates: the rest of A8 and A11, quantity and lot
 rules for sub-minimum residuals, and the accepted trace limitations of 1.3.
 
 Leveraged trading stays disabled. Exchange reconciliation, outage detection, milestone 1,

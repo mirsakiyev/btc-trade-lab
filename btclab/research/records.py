@@ -2,10 +2,10 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from typing import Mapping, NamedTuple
 
-from btclab.ledger.money import number
+from btclab.ledger.money import ARITHMETIC, number
 
 MINUTE = 60_000
 
@@ -93,6 +93,7 @@ class Config:
     liquidation: bool = False
     consecutive: bool = False
     reversals: bool = False
+    partial_exits: bool = False
 
     def __post_init__(self):
         require(type(self.liquidation) is bool, "expected boolean liquidation")
@@ -101,6 +102,7 @@ class Config:
         require(not self.consecutive or self.pretrade is not None, "consecutive requires PreTrade")
         require(type(self.reversals) is bool, "expected boolean reversals")
         require(not self.reversals or self.consecutive, "reversals requires consecutive")
+        require(type(self.partial_exits) is bool, "expected boolean partial_exits")
         if self.pretrade is None:
             for levels in (self.long, self.short):
                 if type(levels) is Levels:
@@ -109,6 +111,12 @@ class Config:
         amounts(self, "quantity", signed=True)  # Lot validity is an order decision.
         amounts(self, "quantity_step", "minimum_quantity", "tick", positive=True)
         amounts(self, "taker_fee_rate", "gap_allowance")
+        if self.partial_exits:
+            # Every part and remainder must fit the ledger's 34 significant digits.
+            with localcontext(ARITHMETIC):
+                place = self.quantity_step.normalize().as_tuple().exponent
+                require(self.quantity < Decimal(1).scaleb(34 + place),
+                        "quantity too large for partial exits at this quantity_step")
         times = (self.processing_ms, self.order_delay_ms, self.entry_lifetime_ms,
                  self.quote_age_ms, self.signal_deadline_ms)
         millis(*times)

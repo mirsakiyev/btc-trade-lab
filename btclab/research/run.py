@@ -4,13 +4,14 @@ from bisect import insort_right
 from contextlib import contextmanager
 from copy import copy
 from dataclasses import replace
-from decimal import localcontext
+from decimal import Decimal, localcontext
+from fractions import Fraction
 from threading import Lock
 from types import MappingProxyType
 from typing import NamedTuple
 
 from btclab.ledger import Account, Fill, Funding, OrderRejection
-from btclab.ledger.money import ARITHMETIC, ZERO, positive, posting
+from btclab.ledger.money import ARITHMETIC, USDT_QUANTUM, ZERO, positive, posting
 from btclab.margin import margin_state
 from btclab.pretrade import validate_entry
 
@@ -28,6 +29,7 @@ class _Closed(NamedTuple):
     long: bool
     levels: Levels
     possible_exit: int | None
+    reductions: dict[int, Decimal]
 
 
 class _PendingExit(NamedTuple):
@@ -130,7 +132,7 @@ class _State:
         self.seen, self.bars, self.quotes = {}, {}, {}
         self.end_quotes = []
         self.marks, self.posted, self.breached = [None], [], False
-        self.credits = ZERO  # Posted in this millisecond. They can also post after what conclude releases.
+        self.credits = []  # Posted in this millisecond. They can also post after what conclude releases.
         self.trace, self.settlements, self.deferred, self.kept, self.tied = [], [], [], [], []
         self.start = self.end = self.uncertain = None
         self.possible_exit = self.vetoed_window = None
@@ -141,7 +143,7 @@ class _State:
         self.reversal = None
         self.last_fills = {}
         self.create = self.attempt = self.entry = self.exit_window = None
-        self.closed, self.number, self.funding = [], 0, ZERO
+        self.closed, self.number, self.funding, self.reductions = [], 0, [], {}
         self.attempt_id = run_id
 
     def stage(self):
@@ -328,7 +330,7 @@ class _State:
                                   and m.available_at == current.available_at]
                 else:
                     self.marks = [current]
-                self.credits = ZERO
+                self.credits.clear()
             # Eligibility also matters for a frozen position with a usable quote.
             while self.status == "HEALTHY" or (self.pending and self.possible_exit is None):
                 due = self.create if self.create is not None else self.attempt
@@ -374,22 +376,22 @@ class _State:
         breach = None
         if self.pending and self.possible_exit is None and self.clock >= self.pending.eligible_at:
             breach = self.execute(False)
-        if self.account.position and not breach:
+        if self.account.position and not breach and self.clock not in self.reductions:
             breach = self.margin(liquidate=liquidate)
         for t in self.tied:
             self.trade(t)
         self.tied.clear()
         if self.settlements or breach:
             self.post_due(breach)
-        self.credits = sum((max(ZERO, posting(f.amount)) for _, _, f in self.posted), ZERO)
+        self.credits = [f for _, _, f in self.posted if f.amount > 0]
         self.posted.clear()
         if (self.cfg.consecutive and self.status == "HEALTHY"
                 and not self.account.position and self.entry is not None):
             self.closed.append(_Closed(self.attempt_id, self.entry, self.exit_window,
-                                       self.long, self.levels, self.possible_exit))
+                                       self.long, self.levels, self.possible_exit, self.reductions))
             self.signal = self.levels = self.approval = None
             self.entry = self.exit_window = self.pending = self.possible_exit = None
-            self.breached, self.funding = False, ZERO
+            self.breached, self.funding, self.reductions = False, [], {}
             if self.reversal:
                 r, self.reversal = self.reversal, None
                 self.decide(r, after_close=True)
@@ -419,90 +421,128 @@ class _State:
             self.post_due(self.margin())
         self.posted.clear()
 
-    def margin(self, *, estimate=False, exiting=False, liquidate=False):
+    def margin(self, *, estimate=False, remaining=None, liquidate=False):
         a, option = self.account, self.cfg.pretrade
         if not option or not a.position or self.breached:
             return
         # A reconstructed close precedes all post-gap marks and outstanding payments.
         marks = [None] if estimate else self.marks
         waiting = [] if estimate else [
-            f for f in self.settlements if self.entry < f.effective_at
+            f for f in self.settlements if self.entry < f.effective_at and f.effective_at not in self.reductions
             and (self.possible_exit is None or f.effective_at < self.possible_exit)]
         # Waiting credits can post last. A debit at the exit time can prevent the fill.
         payments = [f for _, _, f in self.posted]
         payments.extend(f for f in waiting if f.amount < 0)
         now = [f for f in waiting if f.effective_at == self.clock]
-        if exiting:
+        if remaining is not None:
             waiting = [f for f in waiting if f.effective_at != self.clock]
+        disputed = []
+        if self.reductions:
+            # A later receipt can already have reserved its ID while closing this millisecond.
+            disputed = [f for f in self.seen.values() if type(f) is Settlement and f.amount < 0
+                        and f.available_at <= self.clock and f.effective_at in self.reductions]
         report = bool(self.posted or waiting) or any(m and m.available_at == self.clock for m in marks)
-        if not payments and not report:
+        if not payments and not report and not any(f.available_at == self.clock for f in disputed):
             return
+        whole, entry, rate = abs(a.position), a.average_entry, option.maintenance_rate
+        side = "long" if a.position > 0 else "short"
+
+        def share(f, size):
+            amount = posting(f.amount)
+            if not self.reductions and size == whole:
+                return amount
+            # A debit effective now can follow the proposed fill and burden the rest in full.
+            if f.effective_at == self.clock:
+                return Fraction(amount)
+            held = next((q for at, q in self.reductions.items() if at > f.effective_at), whole)
+            return Fraction(amount * size) / Fraction(held)
+
+        def reported(total):
+            if isinstance(total, Decimal):
+                return total
+            # Truncate fractional ticks towards zero so an in-range value stays in range.
+            return USDT_QUANTUM * int(total / Fraction(USDT_QUANTUM))
+
+        def unfunded(m, size):
+            signed = size if a.position > 0 else -size
+            return size*entry + signed*(m.price - entry) - size*m.price*rate
+
         # A repair may already have posted funding. Start before its first posting.
-        index, total = len(self.trace), self.funding
+        index, count = len(self.trace), len(self.funding)
         if self.posted:
-            index, total, _ = self.posted[0]
-        total -= self.credits
-        earlier_low = low = total
-        for f in sorted(payments, key=lambda f: (f.effective_at, f.amount)):
-            total += posting(f.amount)
-            low = min(low, total)
-            if f.effective_at < self.clock:
-                earlier_low = low
+            index, count, _ = self.posted[0]
+        payments.sort(key=lambda f: (f.effective_at, f.amount))
 
-        position = dict(side="long" if a.position > 0 else "short",
-                        quantity=abs(a.position), entry=a.average_entry)
-
-        def assess(m, funding):
-            return margin_state(**position, mark=m.price, leverage=1,
+        def assess(m, funding, size):
+            return margin_state(side=side, quantity=size, entry=entry, mark=m.price, leverage=1,
                                 maintenance_rate=option.maintenance_rate, settled_funding=funding)
 
         if self.clock == self.entry:
             marks = marks[-1:]
         mark = marks[-1]
         result = "STALE_MARK" if mark else "NO_MARK"
-        state = worst = None
         fresh = [m for m in marks if m and self.clock - m.event_time <= self.cfg.quote_age_ms]
-        for m in fresh:
-            state = assess(m, low)
-            if state.liquidation and (not worst or state.buffer < worst.buffer):
-                worst, mark = state, m
+        state = worst = None
+        sizes = (whole, remaining) if remaining else (whole,)
+        for size in sizes:
+            zero = Fraction() if self.reductions or size != whole else ZERO
+            total = sum((share(f, size) for f in self.funding[:count]), zero)
+            funding = sum((share(f, size) for _, _, f in self.posted), total)
+            total -= sum((share(f, size) for f in self.credits), zero)
+            total += sum((share(f, size) for f in disputed), zero)
+            earlier_low = low = total
+            for f in payments:
+                total += share(f, size)
+                low = min(low, total)
+                if f.effective_at < self.clock:
+                    earlier_low = low
+
+            assumed = reported(low)
+            for m in fresh:
+                state = assess(m, assumed, size)
+                # The reported funding can put the buffer on the other side of zero.
+                if unfunded(m, size) <= -low and (not worst or state.buffer < worst.buffer):
+                    worst, mark = state, m
+            if worst:
+                break
+            if size == whole:
+                passed = state, funding, low
+        else:
+            if not report:
+                return
+            # Only a breach of the remainder changes the record of the whole position.
+            size = whole
+            state, funding, low = passed
         uncertain = {}
         if worst:
             self.breached = True
             result, state = "BREACH", worst
-            # Exact lowest buffer without funding: margin_state rounds the
-            # buffer it reports and limits the funding total it accepts.
-            size, entry, rate = abs(a.position), a.average_entry, option.maintenance_rate
-
-            def unfunded(m):
-                return size*entry + a.position*(m.price - entry) - size*m.price*rate
-
-            lowest = min(unfunded(m) for m in fresh)
+            lowest = min(unfunded(m, size) for m in fresh)
             for f in now:
-                without = min(earlier_low, total - min(ZERO, posting(f.amount)))
-                if exiting or lowest + without <= 0:
+                without = min(earlier_low, total - min(zero, share(f, size)))
+                if remaining is not None or lowest <= -without:
                     uncertain[f.source_id] = f
-        elif not report:
-            return
-        confirmed = sum((posting(f.amount) for f in waiting if f.source_id not in uncertain), self.funding)
+        settled = sum((share(f, size) for f in waiting if f.source_id not in uncertain), funding)
+        confirmed = reported(settled)
         if state and not worst:
             result = "SAFE"
-            if confirmed != low:
-                state = assess(mark, confirmed)
-        data = dict(result=result, **position, mark=mark and mark.price, mark_id=mark and mark.source_id,
-                    mark_time=mark and mark.event_time, assumed_funding=low if worst else confirmed,
+            if settled != low:
+                state = assess(mark, confirmed, size)
+        data = dict(result=result, side=side, quantity=size, entry=entry,
+                    mark=mark and mark.price, mark_id=mark and mark.source_id,
+                    mark_time=mark and mark.event_time, assumed_funding=assumed if worst else confirmed,
                     confirmed_funding=confirmed,
                     equity=state and state.isolated_equity, maintenance=state and state.maintenance_margin,
                     buffer=state and state.buffer)
         self.trace.insert(index, Trace(self.clock, "MARGIN", data))
         if worst:
             if liquidate and (q := self.liquidation_quote()):
-                high = sum((posting(f.amount) for f in waiting if f.amount > 0), self.funding)
+                high = sum((share(f, size) for f in waiting if f.amount > 0), funding)
                 newest = marks[-1].event_time
                 loss = max(ZERO, a.position * (entry - q.price))
                 fee = size * q.price * self.cfg.taker_fee_rate
-                if (loss + fee <= size * entry + low
-                        and all(unfunded(m) + high <= 0 for m in fresh if m.event_time == newest)):
+                if (loss + fee - size * entry <= low
+                        and all(unfunded(m, size) <= -high for m in fresh if m.event_time == newest)):
                     self.fill(False, q.price, q.price, ZERO, basis=q.side, quote_id=q.source_id,
                               reason="LIQUIDATION", mark_id=mark.source_id)
                     return
@@ -686,11 +726,17 @@ class _State:
             if opening:
                 self.miss("OLD_QUOTE", q)
             return
+        quantity = abs(self.account.position) if self.reductions else self.quantity
+        if not opening and c.partial_exits and q.size < quantity:
+            quantity = min(q.size, quantity - c.minimum_quantity)
+            quantity -= quantity % c.quantity_step
+            if quantity < c.minimum_quantity:
+                return
         if not opening and self.status == "UNRESOLVED":
             self.blocked_exit((self.clock, self.clock + 1), reason=self.pending.reason,
                               **self.pending.source(), quote_id=q.source_id)
             return
-        if q.size < self.quantity:
+        if q.size < quantity:
             if opening:
                 self.miss("SIZE", q)
             else:
@@ -706,23 +752,27 @@ class _State:
             cost = q.price * self.quantity
             if cost + posting(cost * c.taker_fee_rate) > self.account.cash:
                 return self.miss("CASH", q)
-        elif breach := self.margin(exiting=True):
+        elif breach := self.margin(remaining=abs(self.account.position) - quantity):
             return breach
         trigger = {} if opening else dict(**self.pending.source(),
                                           reason=self.pending.reason, triggered_at=self.pending.time)
-        self.fill(opening, q.price, q.price, ZERO, basis=q.side, quote_id=q.source_id, **trigger)
+        self.fill(opening, q.price, q.price, ZERO, quantity, basis=q.side, quote_id=q.source_id, **trigger)
 
-    def fill(self, opening, price, reference, adjustment, **source):
+    def fill(self, opening, price, reference, adjustment, quantity=None, **source):
         c, a = self.cfg, self.account
         estimate = "bar_id" in source
         if estimate:
             self.margin(estimate=True)
-        event_id = self.order_id("entry" if opening else "exit")
+        if quantity is None:
+            quantity = self.quantity
+        event_id = order_id = self.order_id("entry" if opening else "exit")
         if source.get("reason") == "LIQUIDATION":
-            event_id = self.order_id("liquidation")
+            event_id = order_id = self.order_id("liquidation")
+        elif not opening and not estimate and c.partial_exits:
+            event_id += f":{len(self.reductions) + 1}"
         side = "buy" if self.long == opening else "sell"
-        before = a.fees
-        a.apply(Fill(event_id, side, self.quantity, price, c.taker_fee_rate, "taker",
+        before, held = a.fees, abs(a.position)
+        a.apply(Fill(event_id, side, quantity, price, c.taker_fee_rate, "taker",
                      "open" if opening else "reduce"))
         if not estimate:
             self.last_fills[source["basis"]] = self.clock
@@ -732,15 +782,17 @@ class _State:
             stop = self.levels.stop
             self.marks = [m for m in self.marks
                           if m is None or (m.price > stop if self.long else m.price < stop)]
+        elif a.position:
+            self.reductions[self.clock] = held
         else:
             self.exit_window = source.get("interval", (self.clock, self.clock + 1))
-        self.log("FILL", signal_id=self.signal, order_id=event_id, event_id=event_id,
+            self.pending = None
+        self.log("FILL", signal_id=self.signal, order_id=order_id, event_id=event_id,
                  evidence="RECONSTRUCTED_ESTIMATE" if estimate else "QUOTE_BASED",
-                 model="candle" if estimate else "quote", side=side, quantity=self.quantity,
+                 model="candle" if estimate else "quote", side=side, quantity=quantity,
                  reference=reference, adjustment=adjustment, price=price,
                  rounding=price - (reference + adjustment), fee_rate=c.taker_fee_rate,
                  fee=a.fees - before, cash=a.cash, posted_at=self.clock, **source)
-        self.pending = None
 
     def trade(self, t):
         trade = self.trade_at(t.event_time)
@@ -822,10 +874,11 @@ class _State:
         if trade is None:
             return self.log("EXCLUDED", reason="NOT_HELD", exposure="FLAT", **info)
         window = trade.exit_window or self.vetoed_window or candidate
+        tie = t == trade.entry or t in trade.reductions
         if trade.exit_window and t >= trade.exit_window[1]:
             self.log("EXCLUDED", reason="AFTER_EXIT", exposure="FLAT", **info)
-        elif t == trade.entry or (window and window[0] <= t < window[1]):
-            interval = (t, t + 1) if t == trade.entry else window
+        elif tie or (window and window[0] <= t < window[1]):
+            interval = (t, t + 1) if tie else window
             self.log("EXCLUDED", reason="FILL_TIME", exposure="UNCERTAIN", interval=interval, **info)
             if f.amount:
                 self.unresolved("FUNDING", interval, source_id=f.source_id)
@@ -839,8 +892,8 @@ class _State:
         else:
             event = Funding(self.run_id + ":funding:" + f.source_id, f.amount)
             if self.cfg.pretrade and trade is self:
-                self.posted.append((len(self.trace), self.funding, f))
-                self.funding += posting(f.amount)
+                self.posted.append((len(self.trace), len(self.funding), f))
+                self.funding.append(f)
             self.account.apply(event)
             self.log("FUNDING", event_id=event.event_id, cash=self.account.cash, **info)
 
