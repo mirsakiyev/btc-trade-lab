@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-26 (task 1.22)_
+_Last updated: 2026-12-26 (task 1.23)_
 
 ## Completed
 
@@ -403,21 +403,43 @@ _Last updated: 2026-12-26 (task 1.22)_
     stays inactive. The existing modules and the engine version are unchanged.
   - No parity with TradingView is claimed; A9 is open. The half length of 27, Pine's rounding and UTC for the date window are unverified
     assumptions.
-  - The source names no licence. The module carries the notice of the Mozilla Public License 2.0, TradingView's default for open-source scripts,
-    and credits DashTrader and InSilico.
+  - The source names no licence. The module carries the notice of the Mozilla Public License 2.0 and credits DashTrader and InSilico.
+    TradingView announced on 2019-07-26, before the dates of both scripts, that this licence is the default for open-source scripts. The owner
+    confirmed this on 2026-12-26.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first fresh Critical inspect review ended with FAIL on 2026-12-26,
     only for three points in documents. One of the two allowed corrections was used, only in the documents. The second fresh review ended with
     PASS on 2026-12-26, without findings. Neither review found a wrong HMA, comparison, signal or time. Both verdicts stand as recorded.
   - 627 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade, 19 candles, 17 indicators, 10 SuperTrend and
     10 Hull Suite. The 617 earlier ones are unchanged. The experimental replay keeps the same 602 failure entries. 64 wrong variants have no
     test; the module is right in these cases.
+  - The owner accepted it on 2026-12-26, including its six decisions and all documented limitations.
+  - Published on `main` as `180e91a` on 2026-12-26 with one normal fast-forward push.
+- Task 1.23: SuperTrend in the offline research replay (`btclab/supertrend_replay.py`, tests in `tests/test_supertrend_replay.py`). The spec,
+  results and limits are in `docs/supertrend-replay-1.23.md`.
+  - The first complete simulated trade of a strategy, from one-minute candles to the final equity, for a long and a short. One function
+    calculates the signals from the minutes, creates one `ResearchRun` and processes signals and market records in the order of availability.
+    It adds no calculation; sizing, fallback stop, both entry checks, fees and the ledger are the accepted ones.
+  - Nobody can pass in a signal or a run, and only a `Config` within the approved limits is accepted: Day, 2.5 % risk, fallback stop, no target,
+    one trade per run at 1×. No gaps. An opposite signal does not close the trade, so this is not the result of the original strategy. The
+    strategy stays inactive, and the engine version is unchanged.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first two fresh Critical inspect reviews ended with FAIL on 2026-12-26,
+    and both allowed corrections were used. The first correction came before the first review; the second one replaced the interface. A first
+    session of the second review was stopped by the provider's content filter without a verdict and was repeated with the same brief. The owner
+    then authorized one third correction as an explicit exception to the limit of two, and one more fresh review. Both FAIL verdicts stand as
+    recorded.
+  - The third fresh review ended with FAIL on 2026-12-26, only for two sentences of the spec. It confirmed that all 14 earlier findings are
+    resolved, and found no wrong signal, direction, time, booking or final equity. The owner authorized the correction of these two sentences
+    as another explicit exception, only in documents and without another review. All three FAIL verdicts stand as recorded; there is no PASS.
+  - 661 tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade, 19 candles, 17 indicators, 10 SuperTrend,
+    10 Hull Suite and 34 for this task. The 627 earlier ones are unchanged. The experimental replay keeps the same 602 failure entries. At
+    least 33 wrong variants have no test; the exact total is not confirmed.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.22 is committed locally on top of `526066e` and waits for the owner's acceptance.
+None. Task 1.23 is committed locally on top of `180e91a` and waits for the owner's final acceptance.
 
 ## Decisions
 
@@ -426,9 +448,9 @@ None. Task 1.22 is committed locally on top of `526066e` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.21; not 1.22) as a fast-forward to
-  `origin/main`. The 1.21 authorization covered one push of two commits, was used on 2026-12-26 for
-  `265a124` and `526066e` and has expired, like the earlier ones; every future push needs new authorization.
+  has been granted per task only (0.1, then 1.1 to 1.22; not 1.23) as a fast-forward to
+  `origin/main`. The 1.22 authorization covered one push, was used on 2026-12-26 for `180e91a` and
+  has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
   application changes also get a fresh Critical inspect review.
@@ -645,14 +667,28 @@ None. Task 1.22 is committed locally on top of `526066e` and waits for the owner
   inclusive and uses the opening time of the candle, with UTC as an assumption until A9. Closes and HMA(55), compared with the value two
   candles earlier; above is a buy, below a sell, equal nothing; repeated instructions stay. Long only: a sell never permits a short, and
   decisions that depend on a position stay outside. A signal waits for both HMA values. Standalone, without a strategy framework.
-- Hull Suite signals (1.22), chosen in the specification and waiting for the owner's acceptance:
+- Hull Suite signals (1.22), chosen in the specification and accepted by the owner on 2026-12-26:
   - one record per candle with the current and the earlier HMA, the raw comparison and the signal in separate fields;
   - bars 61 and 62 already show their HMA and its availability, but no comparison;
   - the comparison uses the HMA of task 1.20, rounded to 50 significant digits;
   - only candles of 4h with the basis `last` are accepted, and refused input raises an error for the whole call;
   - the volume of a candle is neither used nor checked, as the owner accepted for tasks 1.20 and 1.21;
   - the module carries the notice of the Mozilla Public License 2.0, because the source names no licence and this is TradingView's default.
-- Not approved by the 0.1 or 1.1 to 1.22 authorizations: changes to the PRD's funding
+- SuperTrend in the replay (1.23), required by the owner: SuperTrend on 5m only, one trade per independent run, the existing replay interface,
+  sizing, fallback stop, fees and ledger, always 1×. Real 5m candles from final minutes; only eligible signals, with an explicit direction and
+  the genuine last minute of their candle; the real availability, and the deadline from the end of the candle; events in the order of
+  availability; no gaps. Bands are not protective orders, and there is no target.
+- SuperTrend in the replay (1.23), chosen in the specification and waiting for the owner's acceptance:
+  - market records count before a signal of the same millisecond;
+  - an opposite signal is ignored while the trade is open and afterwards; only the fallback stop closes it;
+  - the first signal that reaches a decision uses the only attempt; one that is missed because it is late does not;
+  - every final minute from the first to the last must be there, and gap records are refused;
+  - the last minute is taken from its earliest delivery, and the ID of a signal names the 5m candle. IDs that begin with `supertrend:` are
+    reserved for signals;
+  - `run_supertrend` creates the run itself and refuses a `Config` outside the approved limits. The deadline for signals may be shorter than
+    5,000 ms but not longer;
+  - the values of the synthetic account: a request of 0.2 BTC, a taker fee of 0.05 %, a maintenance rate of 0.5 %, no gap allowance.
+- Not approved by the 0.1 or 1.1 to 1.23 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -726,6 +762,8 @@ unconfirmed until first use.
 - Candle aggregation, details in `docs/candle-aggregation-1.19.md` under Limits: it trusts the given times of availability, a year of minutes
   takes about 16 to 21 seconds, and bars manipulated so that reading an attribute runs foreign code are not caught. The written form of a
   number (2 or 2.0) is not defined, so a later task that stores or hashes candles as text must first bring numbers into one form.
+- SuperTrend in the replay, details in `docs/supertrend-replay-1.23.md` under Limits: only the stop closes a trade, an entry at a price worse than
+  the close fails apart from rounding for shorts, and the gap check of the replay sees only the minute that a signal carries.
 - Hull Suite signals, details in `docs/hull-suite-1.22.md` under Limits: an unrepaired gap gives no result, late signals are not judged, and
   agreement with TradingView is unproven.
 - SuperTrend signals, details in `docs/supertrend-1.21.md` under Limits: bands and trend can depend on where the batch begins, an unrepaired gap
@@ -747,10 +785,12 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.22 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: accept task 1.23 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
-47 for task 1.21, 64 for task 1.22); the owner has deferred those of task 1.16.
+47 for task 1.21, 64 for task 1.22, at least
+33 for task 1.23); the owner has
+deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.

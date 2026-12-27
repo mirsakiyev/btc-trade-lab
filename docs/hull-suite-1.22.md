@@ -1,7 +1,8 @@
 # Task 1.22 — Hull Suite signals (#03, Swing, 4h)
 
-Status: implemented, waiting for the owner's acceptance. The first independent review ended with FAIL, the second one, of the final version,
-with PASS (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-26, including its six decisions and all documented limitations. Published on `main` as `180e91a` on
+the same day with one normal fast-forward push, whose authorization is used and has expired. The first independent review ended with FAIL, the
+second one, of the final version, with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -10,11 +11,13 @@ DashTrader, [published on TradingView](https://www.tradingview.com/script/Q9OQye
 InSilico. The original source stays outside this repository; the rules below describe it in own words. Checked version: SHA-256
 `6debed0d170689f7c2ad77b449413c6a4877271d117546776d307b644a51be0e`.
 
-**Licence.** The source names no licence. According to TradingView's
-[publishing documentation](https://www.tradingview.com/pine-script-docs/writing/publishing/), open-source scripts are under the Mozilla
-Public License 2.0 unless their source says otherwise. `btclab/hull.py` is a translation and therefore carries the notice of that licence and
-credits both authors. That the default also applied when the script was published in 2020 was not checked. This says nothing about the
-licence of the other files.
+**Licence.** The source names no licence. TradingView
+[announced on 2019-07-26](https://www.tradingview.com/blog/en/changes-to-script-publishing-on-tradingview-13462/) that from then on an
+open-source script is published under the Mozilla Public License 2.0 if its author selects no licence. The page of this script shows
+2020-05-25 and that of InSilico's indicator 2019-10-18, both later than the announcement. The current
+[publishing documentation](https://www.tradingview.com/pine-script-docs/writing/publishing/) states the same default. `btclab/hull.py` is a
+translation and therefore carries the notice of that licence and credits both authors. The owner confirmed this on 2026-12-26. It says
+nothing about the licence of the other files.
 
 A signal is a calculated fact about a candle. It is not an order or a permission to trade, and the strategy stays inactive. Nothing uses the
 function yet. Aggregation, the indicators, the SuperTrend signals, the replay, its journal and the ledger are unchanged.

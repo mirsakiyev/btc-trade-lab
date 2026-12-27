@@ -8,7 +8,8 @@ specification; all values are synthetic.
 
 One standalone batch function that builds complete 5m, 15m, 30m, 1h, 4h and 1d candles from finalized minutes. It reads no files,
 clock, network or stored state. `MinuteBar`, the replay, its journal and the ledger are unchanged. The standalone indicators
-(`docs/indicators-1.20.md`) and strategy signals (`docs/supertrend-1.21.md`, `docs/hull-suite-1.22.md`) take its candles as input.
+(`docs/indicators-1.20.md`) and strategy signals (`docs/supertrend-1.21.md`, `docs/hull-suite-1.22.md`) take its candles as input, and
+`docs/supertrend-replay-1.23.md` calls it.
 
 Out of scope: streaming, storage, indicators, strategy logic, exchange access, replay integration.
 

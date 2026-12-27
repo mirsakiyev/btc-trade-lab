@@ -15,8 +15,9 @@ The original source stays outside this repository; the rules below describe it i
 **Licence.** `btclab/supertrend.py` is a translation of that source. It therefore carries the notice of the Mozilla Public License 2.0 and the
 copyright of the original author. This says nothing about the licence of the other files.
 
-A signal is a calculated fact about a candle. It is not an order or a permission to trade, and the strategy stays inactive. Nothing uses the
-function yet. Aggregation, the indicators, the replay, its journal and the ledger are unchanged.
+A signal is a calculated fact about a candle. It is not an order or a permission to trade, and the strategy stays inactive. The offline
+replay of Task 1.23 (`docs/supertrend-replay-1.23.md`) uses the function. Aggregation, the indicators, the replay, its journal and the ledger
+are unchanged.
 
 Out of scope: orders, fills, sizing, stops and account changes; replay integration; other settings, sources or ATR methods; streaming and
 storage; a strategy framework.
