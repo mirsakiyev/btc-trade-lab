@@ -115,8 +115,9 @@ the stop 99,073.5, SHORT 0.096 BTC at 98,910 with 243.75440712 and 101,326.5. If
 
 ## Limits
 
-- One gap and one repair, here only for `run_supertrend_trades`; Hull Suite follows in Task 1.28 (`docs/hull-gap-recovery-1.28.md`). More gaps,
-  partial fills, simulated liquidation and a restart of the process are not covered. This is not a complete recovery from gaps.
+- One gap and one repair, here only for `run_supertrend_trades`; Hull Suite follows in Task 1.28 (`docs/hull-gap-recovery-1.28.md`) and
+  a restart of the process in Task 1.29 (`docs/supertrend-restart-1.29.md`). More gaps, partial fills and simulated liquidation are not covered.
+  This is not a complete recovery from gaps.
 - An estimated exit assumes that the whole position could be closed at the modelled price. The allowance is not calibrated.
 - A frozen account cannot be resolved later.
 - No parity with TradingView is claimed; the signal comparison (A9) is open. All values are synthetic and say nothing about profitability.

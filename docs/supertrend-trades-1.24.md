@@ -30,6 +30,7 @@ strategy framework.
 and result are those of `run_supertrend`, with one difference: its `Config` must have `consecutive` and `reversals` switched on.
 `run_supertrend` still refuses both options. The caller advances the returned run, as before. Task 1.26 adds the optional argument `recovery`
 for one gap while the account is flat (`docs/gap-recovery-1.26.md`), and Task 1.27 allows an open position (`docs/open-gap-recovery-1.27.md`).
+Task 1.29 adds separate functions that store such a run and resume it after a restart (`docs/supertrend-restart-1.29.md`).
 
 ## Rules
 

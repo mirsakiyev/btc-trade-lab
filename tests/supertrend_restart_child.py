@@ -1,0 +1,58 @@
+"""Interrupt a single numbered call or report the completed simulation."""
+
+import os
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+from btclab.research import RunJournal
+from btclab.research.journal import _dump
+from btclab.supertrend_restart import resume_supertrend_trades, start_supertrend_trades
+
+
+EXIT = 73
+
+
+def interrupt(path, data, number, boundary, stop):
+    """Inject the failure through the journal, including on an already committed prefix."""
+    start = not path.exists()
+    simulate = start_supertrend_trades if start else resume_supertrend_trades
+    method = "create" if start else "open"
+    factory = getattr(RunJournal, method)
+
+    def hook(name):
+        if name == boundary and journal.sequence + 1 == number:
+            stop()
+
+    def attach(*args):
+        nonlocal journal
+        journal = factory(*args, _test_hook=hook)
+        return journal
+
+    journal = None
+    with patch.object(RunJournal, method, attach), simulate(path, **data):
+        raise AssertionError("requested boundary was never reached")
+
+
+def main():
+    from tests.test_supertrend_restart import gap, trades
+
+    file, case, *target = sys.argv[1:]
+    path = Path(file)
+    data = {"gap": gap, "trades": trades}[case]()
+    if target:
+        number, boundary = target
+
+        def crash():
+            print(number, boundary, flush=True)
+            os._exit(EXIT)
+
+        interrupt(path, data, int(number), boundary, crash)
+    else:
+        with resume_supertrend_trades(path, **data) as journal:
+            journal.advance(journal.sequence + 1, journal.clock)
+            print(_dump((journal.run_id, journal.sequence, vars(journal._run._state))))
+
+
+if __name__ == "__main__":
+    main()

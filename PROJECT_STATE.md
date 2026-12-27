@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-27 (task 1.28)_
+_Last updated: 2026-12-27 (task 1.29)_
 
 ## Completed
 
@@ -506,17 +506,41 @@ _Last updated: 2026-12-27 (task 1.28)_
     own. The replay, the engine version and the results of the SuperTrend simulations are unchanged.
   - This is not a complete recovery from gaps. No parity with TradingView is claimed; A9 is open. The strategy stays inactive.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first fresh Critical inspect review ended with FAIL on 2026-12-27 with
-    one minor finding in documents; it found no error in the modules or the tests. The first of the two allowed corrections changed only documents.
-    The second one, of the complete result, ended with PASS on the same day without a finding.
+    one minor documentation finding that affected two documents; it found no error in the modules or the tests. The first of the two allowed
+    corrections changed only documents. The second one, of the complete result, ended with PASS on the same day without a finding.
   - 738 tests pass in a clean copy: the 725 earlier ones, unchanged, and 13 for this task. The experimental replay keeps the same 602 failure
     entries. The new tests do not notice at least 30 wrong variants; the exact total is not confirmed.
-  - Not accepted yet and not published.
+  - Two accepted limitations: no permanent Hull test covers a margin breach during the recovery, although both reviews checked it; and a last
+    trade that contradicts a live minute is noticed only if a buy carries that minute. With a sell it counts as an ordinary trade. Contradictions
+    of repaired minutes are always refused.
+  - The owner accepted it on 2026-12-27, including the seven approved decisions and all documented limitations.
+  - Published on `main` as `067e2bd` on 2026-12-27 with one normal fast-forward push.
+- Task 1.29: restart of the SuperTrend simulation with several trades (`btclab/supertrend_restart.py`, tests in
+  `tests/test_supertrend_restart.py`). The spec, results and limits are in `docs/supertrend-restart-1.29.md`.
+  - `start_supertrend_trades` stores every call of the simulation in a run journal of task 1.4, and `resume_supertrend_trades` completes the file of an
+    ended process with the same input. A fingerprint of the complete input in the run ID binds the file to it, also to the part that is not
+    processed yet. Input that differs in a minute, a call, the `Config` or the opening cash is refused.
+  - `run_supertrend_trades`, the journal and its format, the replay and the engine version are unchanged. Offline and only for the end of a process;
+    Hull Suite is not covered. A9 is open, and the strategy stays inactive.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first of the two allowed corrections came before the first review and
+    simplified the code and one rule. The first fresh Critical inspect review ended with FAIL on 2026-12-27 with one important finding, a time of
+    delivery that was accepted although it could prevent a restart, and three minor ones in documents. It found no effect that was lost, repeated
+    or wrong. The second correction resolved them, except that one sentence stayed inaccurate. The second fresh review, of the complete result, also
+    ended with FAIL on the same day, with two minor findings: that sentence and another one in the specification. It found no error in the module or
+    the tests.
+  - Both allowed corrections were used. The owner then authorized the correction of the two sentences and the local commit without a third
+    independent review, as an explicit exception only for documentation. The module and the tests stayed unchanged. Both FAIL verdicts stand as
+    reported; there is no independent PASS.
+  - 752 tests pass in a clean copy: the 738 earlier ones, unchanged, and 14 for this task. The experimental replay keeps the same 602 failure
+    entries. The new tests do not notice at least 13 wrong variants; the exact total is not confirmed.
+  - The owner accepted the four decisions of the specification and the limitations on 2026-12-27. The final acceptance of the task is pending, and it
+    is not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.28 is committed locally on top of `9a65873` and waits for the owner's acceptance.
+None. Task 1.29 is committed locally on top of `067e2bd` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -525,8 +549,8 @@ None. Task 1.28 is committed locally on top of `9a65873` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.27; not 1.28) as a fast-forward to
-  `origin/main`. The 1.27 authorization covered one push, was used on 2026-12-27 for `9a65873` and
+  has been granted per task only (0.1, then 1.1 to 1.28; not 1.29) as a fast-forward to
+  `origin/main`. The 1.28 authorization covered one push, was used on 2026-12-27 for `067e2bd` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -770,6 +794,7 @@ None. Task 1.28 is committed locally on top of `9a65873` and waits for the owner
   exceptions for that task and do not carry forward; the normal limit of two corrections stays.
 - Corrections of task 1.24: after both allowed corrections the owner authorized a correction of one sentence and the local commit without another
   independent review. This was an explicit exception for that task, only for documentation, and does not carry forward.
+- Corrections of task 1.29: the same kind of exception, for two sentences and the records of the reviews, also only for that task.
 - SuperTrend trades (1.24), required by the owner: any number of trades within the data, reversals in both directions, risk and size from the settled
   cash after each trade, the original deadline of at most 5,000 ms during a reversal, and an open position stays open at the end. The intent comes
   from the real account after everything earlier is settled, never from earlier signals. One position at a time, no used quote again, no target.
@@ -800,7 +825,15 @@ None. Task 1.28 is committed locally on top of `9a65873` and waits for the owner
   validation and replay rules of tasks 1.26 and 1.27 with the prefix `hull:`; continuous HMA with the real times of arrival; no instruction carried
   out in retrospect; the existing rules for stops, funding, costs and `UNRESOLVED`; one gap and one repair, no change to the engine. The specification
   adds no further choice.
-- Not approved by the 0.1 or 1.1 to 1.28 authorizations: changes to the PRD's funding
+- SuperTrend restart (1.29), required by the owner: SuperTrend first; the existing run journal, no second storage and no unnecessary snapshots;
+  optional storage; strict continuity with run, strategy, configuration, cash and the complete input; the same state, preserved or rebuilt, without a
+  new warm-up; no effect twice; only the end of an offline process. Preferred, and kept: no change of the engine, the ledger or the file format.
+- SuperTrend restart (1.29), chosen in the specification and accepted by the owner on 2026-12-27:
+  - the fingerprint of the input is part of the run ID, so all order and event IDs contain it;
+  - the complete input is simulated in memory before a file is created or continued;
+  - two separate functions return the open `RunJournal`;
+  - the input must be given again as rule 4 of the specification describes; rearranged minutes, for example, are refused.
+- Not approved by the 0.1 or 1.1 to 1.29 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -875,9 +908,11 @@ unconfirmed until first use.
   takes about 16 to 21 seconds, and bars manipulated so that reading an attribute runs foreign code are not caught. The written form of a
   number (2 or 2.0) is not defined, so a later task that stores or hashes candles as text must first bring numbers into one form.
 - Gap recovery, details in `docs/gap-recovery-1.26.md`, `docs/open-gap-recovery-1.27.md` and `docs/hull-gap-recovery-1.28.md` under Limits: one gap
-  and one repair, for the SuperTrend simulation with several trades and for Hull Suite. More gaps and a restart of the process are not covered. A
-  skipped sell of Hull Suite can leave the long open until a later candle gives another one. The allowance for an estimated exit
-  is synthetic, and a frozen account cannot be resolved.
+  and one repair, for the SuperTrend simulation with several trades and for Hull Suite. More gaps are not covered, and a restart of the process only
+  for SuperTrend (task 1.29). A skipped sell of Hull Suite can leave the long open until a later candle gives another one. The allowance for an
+  estimated exit is synthetic, and a frozen account cannot be resolved.
+- SuperTrend restart, details in `docs/supertrend-restart-1.29.md` under Limits: the complete original input is needed again, new data cannot
+  be added, and the limits of the run journal (task 1.4) hold.
 - Hull Suite in the replay, details in `docs/hull-replay-1.25.md` under Limits: a late instruction is lost, a stop needs a
   `Trade` record except for an estimated exit after a gap (task 1.28), and the next buy after a stop can enter again at once.
 - SuperTrend trades, details in `docs/supertrend-trades-1.24.md` under Limits: a signal that is too late or meets a pending exit is lost, and an
@@ -906,12 +941,12 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.28 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: accept task 1.29 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
 47 for task 1.21, 64 for task 1.22, at least
 33 for task 1.23, at least 14 for task 1.24, at least 28 for task 1.25, at least 28 for task 1.26, at least 25 for task 1.27,
-at least 30 for task 1.28); the owner has deferred those of task 1.16.
+at least 30 for task 1.28, at least 13 for task 1.29); the owner has deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.

@@ -218,13 +218,21 @@ def run_supertrend_trades(
 ) -> ResearchRun:
     """Simulate consecutive trades and reversals with at most one gap. The caller advances it."""
     approved, records = _inputs(config, opening_cash, minutes, market, True, recovery)
-    run = ResearchRun(run_id, approved, opening_cash)
+    run, _ = _trades(run_id, approved, opening_cash, records)
+    return run
+
+
+def _trades(run_id, approved, opening_cash, records):
+    """Simulate consecutive trades. Also return every call of the run in order."""
+    run, calls = ResearchRun(run_id, approved, opening_cash), []
     for record in records:
         if type(record) is Signal:
             # Execute what is due before this millisecond. Only then does the position tell the truth.
             if run.clock is None or run.clock < record.available_at:
+                calls.append(("advance", record.available_at - 1))
                 run.advance(record.available_at - 1)
             if run.position and (run.position > 0) != (record.direction == "long"):
                 record = replace(record, reverse=True)
+        calls.append(("process", record))
         run.process(record)
-    return run
+    return run, calls

@@ -1,7 +1,8 @@
 # Task 1.28 — Hull Suite: recovery from one gap
 
-Status: implemented, waiting for the owner's acceptance. The first independent review ended with FAIL, the second one, of the final version, with
-PASS (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-27, including the seven approved decisions and all documented limitations. Published on `main` as
+`067e2bd` on the same day with one normal fast-forward push, whose authorization is used and has expired. The first independent review ended with
+FAIL, the second one, of the final version, with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and interface
 
@@ -63,7 +64,8 @@ The payment of −0.50 takes effect after the minute of the estimated exits, so 
 ## Results
 
 - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first fresh Critical inspect review ended with FAIL on 2026-12-27 with one
-  minor finding: two older sentences still said that every stop of Hull Suite needs a `Trade` record. It found no error in the modules or the tests
+  minor finding that affected two documents: `docs/hull-replay-1.25.md` and `PROJECT_STATE.md` still said that every stop of Hull Suite needs a
+  `Trade` record. It found no error in the modules or the tests
   and calculated the example with the same numbers. The first of the two allowed corrections changed only documents. The second fresh
   review, of the complete result, ended with PASS on the same day without a finding.
 - 738 supported tests pass in a clean copy: the 725 earlier ones, unchanged, and 13 new. The experimental replay (not published, not part of the
@@ -93,4 +95,7 @@ The payment of −0.50 takes effect after the minute of the estimated exits, so 
   This is not a complete recovery from gaps.
 - The limits of Tasks 1.26 and 1.27 on the repair, on estimated exits and on a frozen account also hold here.
 - A skipped sell can leave the long position open for four more hours or longer. Until then only its stop protects it.
+- A last trade that contradicts a live minute during the recovery is noticed only if a buy carries that minute. With a sell it counts as an
+  ordinary trade, as without a gap. A last trade that contradicts a repaired minute always refuses the call.
+- No permanent test covers a margin breach of Hull Suite during the recovery. Both reviews checked it separately: the account freezes.
 - No parity with TradingView is claimed; the signal comparison (A9) is open. All values are synthetic and say nothing about profitability.
