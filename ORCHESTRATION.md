@@ -19,8 +19,9 @@ form. Every task brief states: "Respond in English."
 1. Check `git status` and that no Codex run is still active.
 2. Choose the tier (see "Model routing") and the access mode independently.
 3. Write a focused English task brief (objective, relevant files/context,
-   bounded scope, deliverable, acceptance criteria, constraints, the tier with
-   a one-sentence reason, "Respond in English") to the ignored
+   bounded scope, deliverable, acceptance criteria, constraints, the memory
+   safeguards of CLAUDE.md, the tier with a one-sentence reason, "Respond in
+   English") to the ignored
    `.orchestration/runs/briefs/<task>.md`. The helper copies it into the run
    directory, so the tier and reason stay with the saved brief.
 4. Run the helper (below) with `-Tier` and wait for it to finish. One
@@ -30,13 +31,16 @@ form. Every task brief states: "Respond in English."
    `git diff` / new files against the brief.
 6. Critical application changes: a fresh `-Tier Critical -Mode inspect` review
    session gets the requirements and the actual diff and hunts for failure cases
-   independently; Claude still inspects the changes and ensures relevant tests
-   run before acceptance.
+   independently. It judges implementation and tests, documentation and, where
+   needed, external evidence separately ("Review rules" in CLAUDE.md). Claude
+   still inspects the changes and ensures relevant tests run before acceptance.
 7. If corrections are needed, reassess (and if warranted raise) the tier, send
    concrete findings and acceptance criteria, and resume the exact recorded
-   session (`-ResumeSessionId`) or start fresh. At most two corrective attempts
-   after the first implementation; a model or session change does not reset
-   the count. Recheck affected review findings after corrections.
+   session (`-ResumeSessionId`) or start fresh. At most two substantive
+   corrective attempts after the first implementation, each followed by a fresh
+   review; a model or session change does not reset the count. Minor wording
+   follows the "Review rules" in CLAUDE.md. Recheck affected review findings
+   after corrections.
 8. Accept → update PROJECT_STATE.md → automatic scoped commit (below).
 
 ## Model routing (standing policy)
@@ -82,9 +86,10 @@ failures, where supported.
 
 ## Supported invocation
 
-Run from the repository root with PowerShell 7 (`pwsh`). Long runs: start
-the command in the background and wait for completion; do not start a second
-implementation run meanwhile.
+Run from the repository root with PowerShell 7 (`pwsh`), one run at a time. A
+long run may exceed the time limit of a foreground command. Then only this one
+supervised command may be detached; wait until it has finished. Meanwhile start
+no other Codex run, test run or heavy check, and leave no process behind.
 
 Standard implementation:
 

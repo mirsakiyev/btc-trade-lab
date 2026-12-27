@@ -1,7 +1,8 @@
 # Task 1.30 — Hull Suite: restart of the simulation
 
-Status: implemented; the owner's final acceptance and the publication are pending. The first independent review ended with FAIL for the tests, the
-second one, of the final code and tests, with PASS for the implementation and the required tests (see Results). Project-authored specification; all
+Status: accepted by the owner on 2026-12-27, including all documented limitations and the reported test gaps. Published on `main` as `1198e3a` on the
+same day with one normal fast-forward push, whose authorization is used and has expired. The first independent review ended with FAIL for the
+implementation and the required tests, the second one, of the final code and tests, with PASS (see Results). Project-authored specification; all
 values are synthetic.
 
 ## Purpose and interface
@@ -60,8 +61,9 @@ of 11:59:20, and a new process resumes the file.
   in the modules. The first of the two allowed corrections completed the tests; the modules stayed unchanged.
 - The second fresh Critical inspect review, of the complete result, ended on the same day with PASS for the implementation and the required tests and
   with one minor finding in this document: the words about late minutes below. They were corrected without another review, as the owner's rules for
-  this task allow; code and tests are byte for byte the reviewed ones. Both reviews calculated the example with the same numbers.
-- 766 supported tests: the 752 earlier ones, unchanged, and 14 new. The experimental replay (not published, not part of the supported tests) keeps the
+  this task allow; code and tests are byte for byte the reviewed ones. So all three minor findings are corrected. Both reviews calculated the example
+  with the same numbers.
+- All 766 supported tests pass: the 752 earlier ones, unchanged, and 14 new. The experimental replay (not published, not part of the supported tests) keeps the
   same 602 failure entries.
 - The amounts of the example were calculated independently with fractions, and the restarted runs give the same ones.
 - 237 interruptions, at every call and commit boundary of the three outcomes and of a fourth case that freezes the account, and 86 random ones in 44

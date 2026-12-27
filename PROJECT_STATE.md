@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-27 (task 1.30)_
+_Last updated: 2026-12-27 (task 1.31)_
 
 ## Completed
 
@@ -543,17 +543,36 @@ _Last updated: 2026-12-27 (task 1.30)_
     version are unchanged. Offline and only for the end of a process. A9 is open, and the strategy stays inactive.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first fresh Critical inspect review ended with FAIL on 2026-12-27: two test
     scenarios lacked two market records of task 1.28 (important), and the specification had two minor errors. It found no error in the modules. The
-    first of the two allowed corrections completed the tests. The second fresh review, of the complete result, ended on the same day with PASS for
-    the implementation and the required tests and one minor finding in the specification, which was corrected without another review.
+    first of the two allowed corrections completed the tests and affected only them. The second fresh review, of the complete result, ended on the
+    same day with PASS for the implementation and the required tests and one minor finding in the specification. All three minor findings were
+    corrected under the approved review rules, the last one without another review.
   - 766 tests pass in a clean copy: the 752 earlier ones, unchanged, and 14 for this task. The experimental replay keeps the same 602 failure
     entries. The new tests do not notice at least 14 wrong variants; the exact total is not confirmed.
-  - The owner's final acceptance is pending, and it is not published.
+  - The owner accepted it on 2026-12-27, including all documented limitations and the reported test gaps.
+  - Published on `main` as `1198e3a` on 2026-12-27 with one normal fast-forward push.
+- Task 1.31: comparison of the signals with TradingView (A9). **Paused by the owner on 2026-12-27, not accepted and not committed.**
+  - **A9 is INCOMPLETE for both strategies**, and neither is approved for activation. No TradingView reference exists; no candle was compared.
+  - Codex wrote an offline comparison of chart exports at Critical (gpt-6.3-astra/xhigh, confirmed). It exists only as uncommitted local work and must
+    not be used for a verdict, because it can still answer `PASS` wrongly. Both allowed corrections are used, the first one before the first review.
+  - First fresh Critical inspect review: implementation and tests FAIL (six blocking, three important, one minor finding), documents four material and
+    two minor findings, A9 evidence INCOMPLETE for both.
+  - Second one, of the complete result: implementation and tests FAIL (six blocking, three important findings), documents five material and one minor
+    finding, A9 evidence INCOMPLETE for both. Outstanding in the implementation:
+    - blocking: a different band after a comparison within 0.0000000001 can pass; the exit price derived from the profit can hide a wrong fill and reject a
+      right one; contradictory histories pass together; an empty last row counts as an unfinished candle; impossible dates count as evidence for the
+      window; a native quantity that contradicts the sizing passes;
+    - important: equality can be credited without a decision that depends on it; one wrong plot hides later differences; a contract with another
+      value per point gives a false difference.
+  - Outstanding in its document: the exit price, the rounding, the guarantees of the report and the required dates are described wrongly or too broadly.
+    The conflicting instruction about background runs in `ORCHESTRATION.md`, also a finding, is corrected.
+  - Found on the way, as supporting information and not as evidence: a public report of PyneSys ran sources with the same hashes on TradingView, on
+    another market and at 30m. Its open-source engine cuts the length of 27.5 to 27 and calculates ATR as task 1.20 does.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.30 is committed locally on top of `476074f` and waits for the owner's acceptance.
+None. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new decision.
 
 ## Decisions
 
@@ -562,8 +581,8 @@ None. Task 1.30 is committed locally on top of `476074f` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.29; not 1.30) as a fast-forward to
-  `origin/main`. The 1.29 authorization covered one push, was used on 2026-12-27 for `476074f` and
+  has been granted per task only (0.1, then 1.1 to 1.30; not 1.31) as a fast-forward to
+  `origin/main`. The 1.30 authorization covered one push, was used on 2026-12-27 for `1198e3a` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -850,10 +869,14 @@ None. Task 1.30 is committed locally on top of `476074f` and waits for the owner
   framework; `start_hull_suite` and `resume_hull_suite` with the interface of task 1.29; its validation and fingerprint rules; no journal continued
   as the other strategy; no change of `run_hull_suite`, the engine, the journal format or the files and fingerprints of SuperTrend. The
   specification adds no further choice.
-- Review rules, approved by the owner with task 1.30: the reviewer judges the implementation with the required tests (PASS or FAIL) and the documents
-  (findings by severity) separately. Material defects need a correction, at most two, and a fresh review. If only minor wording is left, Claude
-  corrects it without another review, and code and tests stay byte for byte as reviewed. Verdicts and findings are recorded as they were given.
-- Not approved by the 0.1 or 1.1 to 1.30 authorizations: changes to the PRD's funding
+- Review rules (approved with task 1.30) and memory safeguards are permanent since 2026-12-27. They are in `CLAUDE.md` under "Review rules" and
+  "Memory safeguards".
+- Budget, set by the owner on 2026-12-27: permanently 0 USD for market data and strategy reference services. No paid subscription, API or dataset, and
+  no trial that leads to a payment.
+- Signal comparison (1.31), required by the owner: genuine TradingView results of the original sources, identical candles and settings, every candle
+  compared, zero unexplained differences, no tuning, a verdict for each strategy, intentional differences of the Lab apart; without evidence A9 stays
+  open. Private material stays outside the repository.
+- Not approved by the 0.1 or 1.1 to 1.31 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -961,7 +984,7 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.30 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: decide on the free market-data route (task 1.32) and on a verification of A9 without cost. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
 47 for task 1.21, 64 for task 1.22, at least

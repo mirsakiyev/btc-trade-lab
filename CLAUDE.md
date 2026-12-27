@@ -23,8 +23,8 @@ Claude an executor and does not restrict Claude's Git ownership.
   with the exact recorded session/thread ID, never `--last`.
 - Review every Codex result by reading the actual diff and files, plus the run's
   stderr and final message. Exit code 0 or a confident final message is not
-  acceptance. Allow at most two corrective attempts per task, then report the
-  unresolved issue.
+  acceptance. Allow at most two substantive corrective attempts per task (see
+  "Review rules"), then report the unresolved issue.
 
 ## Codex model routing (standing policy, authorized by the user)
 
@@ -70,6 +70,40 @@ Claude session recommendations (user's choice; the helper never changes Claude's
 own effort, and global preferences are not edited): Opus 5.5 at medium for
 coordination, high for substantive review, xhigh for the initial PRD, major
 architecture decisions, and recurring critical failures, where supported.
+
+## Review rules (standing policy, approved by the owner on 2026-12-27)
+
+- The independent reviewer judges separately: A. implementation and required
+  tests, PASS or FAIL; B. documentation, findings by severity; and, where a task
+  depends on external evidence such as A9, C. that evidence, PASS, FAIL or
+  INCOMPLETE for each strategy.
+- Substantive findings need a correction and a fresh independent review: defects
+  of the implementation, wrong signal, financial, timing or recovery behavior,
+  missing required tests, material specification errors, false parity claims,
+  broken backward compatibility. At most two such corrections; if substantive
+  findings remain after the final review, stop and report without committing.
+- When A has passed and only minor wording findings remain, Claude corrects and
+  verifies them locally. This needs no further review and uses no correction
+  attempt, but code and tests stay byte-identical to the reviewed version. Status
+  updates, review results, formatting and test-gap counts need no review either.
+- Record every original verdict and finding as it was given. Never call a
+  material defect minor wording or claim a PASS that nobody issued. Missing
+  external evidence is a limitation, not a PASS.
+
+## Memory safeguards (permanent, set by the owner)
+
+They apply to Claude and belong in every Codex brief. Runaway scripts have used
+up the memory before.
+
+- A custom check script is one process: no self-invocation, recursion,
+  `multiprocessing`, process pools or uncontrolled child processes. Read a
+  temporary script before running it.
+- Heavy verification and Codex sessions run one after the other, without parallel
+  test workers.
+- Bounded data and iteration counts; one case at a time, released before the
+  next. Check free memory before heavy steps; stop and report if it gets tight.
+- Necessary process-recovery tests use controlled, bounded, sequential processes.
+  A test helper never starts another process.
 
 ## Session start / after context compaction
 
