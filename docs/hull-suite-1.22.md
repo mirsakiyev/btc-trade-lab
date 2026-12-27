@@ -19,8 +19,9 @@ open-source script is published under the Mozilla Public License 2.0 if its auth
 translation and therefore carries the notice of that licence and credits both authors. The owner confirmed this on 2026-12-26. It says
 nothing about the licence of the other files.
 
-A signal is a calculated fact about a candle. It is not an order or a permission to trade, and the strategy stays inactive. Nothing uses the
-function yet. Aggregation, the indicators, the SuperTrend signals, the replay, its journal and the ledger are unchanged.
+A signal is a calculated fact about a candle. It is not an order or a permission to trade, and the strategy stays inactive. The
+offline simulation of Task 1.25 (`docs/hull-replay-1.25.md`) uses the function. Aggregation, the indicators, the SuperTrend signals, the
+replay, its journal and the ledger are unchanged.
 
 Out of scope: orders, fills, positions, sizing and protection; replay integration; other modes, lengths, sources or directions; streaming and
 storage; a strategy framework.

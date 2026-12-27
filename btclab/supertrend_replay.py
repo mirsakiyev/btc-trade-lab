@@ -59,11 +59,12 @@ def _deliveries(minutes):
     return copies
 
 
-def _signals(deliveries, contract):
-    candles = aggregate(deliveries, contract=contract, basis="last", timeframe="5m")
+def _candles(deliveries, contract, timeframe, reserved):
+    """Aggregate gapless minutes. Also return the earliest delivery of each final minute by its end."""
+    candles = aggregate(deliveries, contract=contract, basis="last", timeframe=timeframe)
     finals = {}
     for bar, at in deliveries:
-        require(not bar.source_id.startswith("supertrend:"), "reserved minute ID")
+        require(not bar.source_id.startswith(reserved), "reserved minute ID")
         if not bar.final:
             continue
         known = finals.get(bar.end)
@@ -73,7 +74,11 @@ def _signals(deliveries, contract):
     # Distinct, minute-aligned ends must fill the span, including partial edges.
     if finals:
         require(max(finals) - min(finals) == (len(finals) - 1) * MINUTE, "missing final minute")
+    return candles, finals
 
+
+def _signals(deliveries, contract):
+    candles, finals = _candles(deliveries, contract, "5m", "supertrend:")
     signals = []
     for candle, result in zip(candles, supertrend(candles), strict=True):
         if result.signal is None:
@@ -90,41 +95,54 @@ def strategy_signals(minutes: _Minutes, *, contract: str) -> tuple[StrategySigna
     return _signals(_deliveries(minutes), contract)
 
 
-def _inputs(config, opening_cash, minutes, market, several):
-    """Check and copy every input, and return the approved Config with all records in order."""
+def _approve(config, opening_cash, strategy, preset, **options):
+    """Copy the Config and require the limits approved for this strategy."""
     require(type(config) is Config, "expected Config")
     config = _rebuild(config)
     require(config.pretrade is not None, "expected PreTrade")
-    approved = replace(config, long=Levels(None), short=Levels(None),
-                       pretrade=PreTrade("day", "2.5", config.pretrade.maintenance_rate),
+    approved = replace(config, long=Levels(None),
+                       pretrade=PreTrade(preset, "2.5", config.pretrade.maintenance_rate),
                        entry_order="market", trigger_basis="last", liquidation=False,
-                       consecutive=several, reversals=several, partial_exits=False)
-    require(config == approved and config.signal_deadline_ms <= 5000, "unsupported SuperTrend configuration")
+                       partial_exits=False, **options)
+    require(config == approved and config.signal_deadline_ms <= 5000, f"unsupported {strategy} configuration")
     require(any(type(opening_cash) is kind for kind in (Decimal, str, int)), "invalid opening cash")
+    return approved
 
+
+def _market_records(market, contract, reserved):
+    """Copy the market records and require the four approved kinds."""
     require(type(market) is list or type(market) is tuple, "expected a list or tuple")
     records = []
     for record in market:
         require(any(type(record) is kind for kind in (Quote, Mark, Trade, Settlement)),
                 "expected a market record")
         record = _rebuild(record)
-        require(record.contract == approved.contract, "wrong contract")
+        require(record.contract == contract, "wrong contract")
         require(type(record) is not Trade or record.basis == "last", "wrong trade basis")
-        require(not record.source_id.startswith("supertrend:"), "reserved market ID")
+        require(not record.source_id.startswith(reserved), "reserved market ID")
         records.append(record)
+    return records
 
-    deliveries = _deliveries(minutes)
-    signals = _signals(deliveries, approved.contract)
-    # Minutes and market records share one namespace. The reserved prefix keeps signals apart.
+
+def _ordered(deliveries, records, instructions):
+    """Refuse conflicting IDs and return market records and instructions by availability."""
+    # Minutes and market records share one namespace. The reserved prefix keeps instructions apart.
     seen = {bar.source_id: bar for bar, _ in deliveries}
     for record in records:
         if seen.setdefault(record.source_id, record) != record:
             raise ConflictError("source ID has different content")
+    # Stable sorting keeps market records before instructions at the same millisecond.
+    return sorted([*records, *instructions], key=attrgetter("available_at"))
 
-    # Stable sorting keeps market records before signals at the same millisecond.
-    records.extend(item.signal for item in signals)
-    records.sort(key=attrgetter("available_at"))
-    return approved, records
+
+def _inputs(config, opening_cash, minutes, market, several):
+    """Check and copy every input, and return the approved Config with all records in order."""
+    approved = _approve(config, opening_cash, "SuperTrend", "day", short=Levels(None),
+                        consecutive=several, reversals=several)
+    records = _market_records(market, approved.contract, "supertrend:")
+    deliveries = _deliveries(minutes)
+    signals = _signals(deliveries, approved.contract)
+    return approved, _ordered(deliveries, records, [item.signal for item in signals])
 
 
 def run_supertrend(

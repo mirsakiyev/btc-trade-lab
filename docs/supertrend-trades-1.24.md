@@ -1,8 +1,9 @@
 # Task 1.24 — Consecutive SuperTrend trades and reversals
 
-Status: implemented. The owner accepted its three decisions and the documented limitations on 2026-12-26; the final acceptance and the publication
-are open. All three independent reviews ended with FAIL, only for documents; there is no independent PASS. The last wrong sentence was corrected
-afterwards without another review, as the owner authorized (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-26, including its three decisions and all documented limitations. Published on `main` as `5972330` on
+the same day with one normal fast-forward push, whose authorization is used and has expired. All three independent reviews ended with FAIL, only
+for documents; there is no independent PASS. The last wrong sentence was corrected afterwards without another review, as the owner authorized
+(see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -126,7 +127,8 @@ trade at 100,968.4 30 seconds after the start of candle 24 and filled 200 ms lat
   resolved, and found no error in the module or the tests and no missing required test.
 - All nine findings of the three reviews concerned documentation. All three FAIL verdicts stand as recorded; no independent PASS is claimed. Both
   allowed corrections were used. The owner then authorized, as an explicit exception only for documentation, the correction of the last sentence
-  and one local commit without another independent review. The module and the tests are the ones that all three reviews examined.
+  and one local commit without another independent review. The module and the tests stayed unchanged; they are the ones that all three
+  reviews examined.
 - 676 supported tests pass in a clean copy: 76 ledger, 440 research, 30 sizing, 15 margin, 10 pre-trade, 19 candles, 17 indicators, 10 SuperTrend,
   10 Hull Suite, 34 for the simulation with a single trade and 15 for this task. The 661 earlier ones are unchanged.
 - The experimental replay (`tests/replay/`, not published) keeps the same 602 failure entries. It is not part of the supported tests.
