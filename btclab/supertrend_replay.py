@@ -90,18 +90,15 @@ def strategy_signals(minutes: _Minutes, *, contract: str) -> tuple[StrategySigna
     return _signals(_deliveries(minutes), contract)
 
 
-def run_supertrend(
-    run_id: str, config: Config, opening_cash: Decimal | str | int,
-    minutes: _Minutes, market: list[_Market] | tuple[_Market, ...],
-) -> ResearchRun:
-    """Simulate one fresh run from minutes and market data. The caller advances it."""
+def _inputs(config, opening_cash, minutes, market, several):
+    """Check and copy every input, and return the approved Config with all records in order."""
     require(type(config) is Config, "expected Config")
     config = _rebuild(config)
     require(config.pretrade is not None, "expected PreTrade")
     approved = replace(config, long=Levels(None), short=Levels(None),
                        pretrade=PreTrade("day", "2.5", config.pretrade.maintenance_rate),
                        entry_order="market", trigger_basis="last", liquidation=False,
-                       consecutive=False, reversals=False, partial_exits=False)
+                       consecutive=several, reversals=several, partial_exits=False)
     require(config == approved and config.signal_deadline_ms <= 5000, "unsupported SuperTrend configuration")
     require(any(type(opening_cash) is kind for kind in (Decimal, str, int)), "invalid opening cash")
 
@@ -127,7 +124,34 @@ def run_supertrend(
     # Stable sorting keeps market records before signals at the same millisecond.
     records.extend(item.signal for item in signals)
     records.sort(key=attrgetter("available_at"))
+    return approved, records
+
+
+def run_supertrend(
+    run_id: str, config: Config, opening_cash: Decimal | str | int,
+    minutes: _Minutes, market: list[_Market] | tuple[_Market, ...],
+) -> ResearchRun:
+    """Simulate one fresh run with at most one trade. The caller advances it."""
+    approved, records = _inputs(config, opening_cash, minutes, market, False)
     run = ResearchRun(run_id, approved, opening_cash)
     for record in records:
+        run.process(record)
+    return run
+
+
+def run_supertrend_trades(
+    run_id: str, config: Config, opening_cash: Decimal | str | int,
+    minutes: _Minutes, market: list[_Market] | tuple[_Market, ...],
+) -> ResearchRun:
+    """Simulate one fresh run with consecutive trades and reversals. The caller advances it."""
+    approved, records = _inputs(config, opening_cash, minutes, market, True)
+    run = ResearchRun(run_id, approved, opening_cash)
+    for record in records:
+        if type(record) is Signal:
+            # Execute what is due before this millisecond. Only then does the position tell the truth.
+            if run.clock is None or run.clock < record.available_at:
+                run.advance(record.available_at - 1)
+            if run.position and (run.position > 0) != (record.direction == "long"):
+                record = replace(record, reverse=True)
         run.process(record)
     return run

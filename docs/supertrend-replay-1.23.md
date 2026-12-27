@@ -1,8 +1,9 @@
 # Task 1.23 — SuperTrend in the offline research replay
 
-Status: implemented, waiting for the owner's final acceptance. All three independent reviews ended with FAIL. The third one confirmed the module
-and its tests and failed only for two sentences of this document, which were corrected afterwards without another review, as the owner
-authorized (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-26, including its seven decisions and all documented limitations. Published on `main` as `664424e` on the
+same day with one normal fast-forward push, whose authorization is used and has expired. All three independent reviews ended with FAIL; there is no
+independent PASS. The third one confirmed the module and its tests and failed only for two sentences of this document. The owner authorized their
+correction and the local commit without another independent review (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and scope
 
@@ -23,7 +24,8 @@ None of these parts changes, so the engine version stays the same and existing r
 is an offline simulation with synthetic data and no permission to trade.
 
 Out of scope: Hull Suite, consecutive trades and reversals, other execution or accounting models, leverage above 1×, gaps and their repair,
-live data, a strategy framework.
+live data, a strategy framework. Task 1.24 adds consecutive trades and reversals as a second function (`docs/supertrend-trades-1.24.md`); the
+simulation described here stays as it is.
 
 ## Interface
 
@@ -138,8 +140,9 @@ Python 3.12.10.
     public functions. It confirmed that all 14 earlier findings are resolved, and found no wrong signal, direction, time, booking or final
     equity.
 - **Corrections**: three, all in the module and its tests. The first came before the first review, the second replaced the interface, and the third
-  was an explicit exception of the owner to the limit of two. After the third review the two sentences were corrected under another explicit
-  exception, only in documents and without another review. The module and the tests are the reviewed ones.
+  was an explicit exception of the owner to the limit of two. After the third review the owner authorized, as another explicit exception, the
+  correction of the two sentences, only in documents, and one local commit, both without another independent review. The module and the tests stayed
+  unchanged after the third review and were published as reviewed.
 - **Known test gaps**: at least 33 wrong versions that no test notices, named by the first two reviews and checked one by one. The module is
   right in these cases. The third review named further ones that were not counted, so the exact total is not confirmed. They concern:
   - histories: a signal on bar 10 or of the last eligible candle, more than two signals, unknown or zero volume, a flat 5m candle, a price with
