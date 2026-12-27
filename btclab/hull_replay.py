@@ -6,9 +6,7 @@ from decimal import Decimal
 from btclab.candles import Candle
 from btclab.hull import HullSuite, hull_suite
 from btclab.research import CloseRequest, Config, ResearchRun, Signal
-from btclab.supertrend_replay import (
-    _approve, _candles, _deliveries, _Market, _market_records, _Minutes, _ordered,
-)
+from btclab.supertrend_replay import _approve, _candles, _deliveries, _Market, _Minutes, _Recovery, _stream
 
 
 @dataclass(frozen=True)
@@ -32,25 +30,25 @@ def _instructions(deliveries, contract):
             # "sell" closes a long and never opens a short.
             record = CloseRequest(source_id, contract, candle.end, result.available_at)
         instructions.append(HullInstruction(candle, result, record))
-    return tuple(instructions)
+    return tuple(instructions), finals
 
 
 def hull_instructions(minutes: _Minutes, *, contract: str) -> tuple[HullInstruction, ...]:
     """Link each eligible 4h instruction to its record for the replay."""
-    return _instructions(_deliveries(minutes), contract)
+    instructions, _ = _instructions(_deliveries(minutes), contract)
+    return instructions
 
 
 def run_hull_suite(
     run_id: str, config: Config, opening_cash: Decimal | str | int,
     minutes: _Minutes, market: list[_Market] | tuple[_Market, ...],
+    *, recovery: list[_Recovery] | tuple[_Recovery, ...] = (),
 ) -> ResearchRun:
-    """Simulate one fresh run with consecutive long trades. The caller advances it."""
+    """Simulate consecutive long trades with at most one gap. The caller advances it."""
     approved = _approve(config, opening_cash, "Hull Suite", "swing", short=None,
                         consecutive=True, reversals=False)
-    records = _market_records(market, approved.contract, "hull:")
-    deliveries = _deliveries(minutes)
-    instructions = _instructions(deliveries, approved.contract)
-    ordered = _ordered(deliveries, records, [item.record for item in instructions])
+    ordered = _stream(minutes, market, recovery, approved.contract, "hull:", _instructions,
+                      lambda item: item.record)
     run = ResearchRun(run_id, approved, opening_cash)
     for record in ordered:
         run.process(record)

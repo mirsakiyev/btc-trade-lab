@@ -73,8 +73,8 @@ simulation described here stays as it is.
    processes the records, extreme amounts can still cause an error of the reused parts. It passes unchanged, for example the `MarginError` of
    Task 1.9 for payments of 10^19 USDT or more in total, and the caller gets no run.
 10. **No gaps.** `GapStart`, `GapEnd` and `Backfill` are refused in `market`. The gap check of the replay looks only at the minute that a signal
-    carries, not at the other four minutes of its 5m candle or at earlier ones. So it could not notice a gap there. Recovery for signals of
-    higher timeframes needs its own task; Tasks 1.26 and 1.27 cover one gap in the simulation with several trades.
+    carries, not at the other four minutes of its 5m candle or at earlier ones. So it could not notice a gap there. Tasks 1.26 and
+    1.27 cover the recovery from one gap in the simulation with several trades, Task 1.28 the one in Hull Suite.
 
 ## Simulated account in the tests
 

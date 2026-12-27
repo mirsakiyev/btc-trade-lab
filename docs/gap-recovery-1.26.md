@@ -85,9 +85,9 @@ minute 12:02 arrives at 12:05:01 without a declared gap, the short signal is dec
 
 ## Limits
 
-- One gap and one repair, only for `run_supertrend_trades`; an open position only since Task 1.27. `run_supertrend`,
-  `strategy_signals` and the Hull Suite simulation take no `recovery`, and a restart of the process is not covered. This is not a complete
-  recovery from gaps.
+- One gap and one repair, only for `run_supertrend_trades`; an open position only since Task 1.27. `run_supertrend` and
+  `strategy_signals` take no `recovery`, the Hull Suite simulation does since Task 1.28, and a restart of the process is not covered. This is not
+  a complete recovery from gaps.
 - The repair must be known when the simulation starts. An unrepaired gap is refused.
 - The recovery does not wait. If a minute that has already ended arrives only after the repair, the call is refused.
 - No parity with TradingView is claimed; the signal comparison (A9) is open. All values are synthetic and say nothing about profitability.

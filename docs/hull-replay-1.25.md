@@ -12,7 +12,7 @@ replay, its journal, the ledger and the behavior of the SuperTrend simulations d
 `btclab/hull_replay.py`:
 
 - `run_hull_suite(run_id, config, opening_cash, minutes, market)` takes the same kinds of arguments as `run_supertrend_trades` (Task 1.24) and
-  returns the run; the caller advances it.
+  returns the run; the caller advances it. Task 1.28 adds the optional argument `recovery` for one gap (`docs/hull-gap-recovery-1.28.md`).
 - `hull_instructions(minutes, *, contract)` shows the instructions of the same minutes for inspection: a tuple of frozen `HullInstruction` records
   with `candle`, `result` (the `HullSuite` record) and `record` (the record for the replay).
 
@@ -100,8 +100,8 @@ flat.
 
 - An instruction that is late or skipped is not repeated by the module. The next candle can give its own.
 - After a stop the next buy can enter again at once, so several losses in a row are possible.
-- The minutes only give the instructions. A stop needs a `Trade` record in `market`.
-- The first possible instruction needs 63 complete 4h candles, that is ten and a half days of minutes without a gap.
+- The minutes only give the instructions. A stop needs a `Trade` record in `market`, except for an estimated exit after a gap (Task 1.28).
+- The first possible instruction needs 63 complete 4h candles, that is ten and a half days of minutes without an unrepaired gap.
 - An entry at a price worse than the close of its candle is refused (Task 1.23). A nonzero payment that takes effect in the millisecond of a fill
   freezes the run (Task 1.13).
 - No parity with TradingView is claimed; the signal comparison (A9) is open. All values are synthetic and say nothing about profitability.

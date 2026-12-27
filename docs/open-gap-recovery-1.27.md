@@ -1,7 +1,8 @@
 # Task 1.27 — SuperTrend: recovery from one gap with an open position
 
-Status: implemented, waiting for the owner's acceptance. The first independent review ended with FAIL, the second one, of the final version, with
-PASS (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-27, including its three decisions and all documented limitations. Published on `main` as `9a65873` on
+the same day with one normal fast-forward push, whose authorization is used and has expired. The first independent review ended with FAIL, the
+second one, of the final version, with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and interface
 
@@ -114,8 +115,8 @@ the stop 99,073.5, SHORT 0.096 BTC at 98,910 with 243.75440712 and 101,326.5. If
 
 ## Limits
 
-- One gap and one repair, only for `run_supertrend_trades`. Hull Suite, more gaps, partial fills, simulated liquidation and a restart of the
-  process are not covered. This is not a complete recovery from gaps.
+- One gap and one repair, here only for `run_supertrend_trades`; Hull Suite follows in Task 1.28 (`docs/hull-gap-recovery-1.28.md`). More gaps,
+  partial fills, simulated liquidation and a restart of the process are not covered. This is not a complete recovery from gaps.
 - An estimated exit assumes that the whole position could be closed at the modelled price. The allowance is not calibrated.
 - A frozen account cannot be resolved later.
 - No parity with TradingView is claimed; the signal comparison (A9) is open. All values are synthetic and say nothing about profitability.

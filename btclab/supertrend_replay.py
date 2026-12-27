@@ -145,9 +145,9 @@ def _ordered(deliveries, records, instructions):
     return sorted([*records, *instructions], key=_time)
 
 
-def _one_gap(recovery, contract):
+def _one_gap(recovery, contract, reserved):
     """Keep the earliest copy of each of the three recovery records."""
-    records = _market_records(recovery, contract, "supertrend:", (GapStart, GapEnd, Backfill))
+    records = _market_records(recovery, contract, reserved, (GapStart, GapEnd, Backfill))
     if not records:
         return None
     found = {}
@@ -176,21 +176,27 @@ def _check_repair(repair, finals, records):
             require(bar is None or bar.low <= record.price <= bar.high, "trade outside its repaired minute")
 
 
+def _stream(minutes, market, recovery, contract, reserved, instructions, record):
+    """Check and copy the data, and return it in order with the records of the strategy's instructions."""
+    records = _market_records(market, contract, reserved)
+    deliveries = _deliveries(minutes)
+    gap = _one_gap(recovery, contract, reserved)
+    if gap:
+        start, end, repair = gap
+        deliveries.extend((bar, repair.discovered_at) for bar in repair.bars)
+    items, finals = instructions(deliveries, contract)
+    if gap:
+        _check_repair(repair, finals, records)
+        records = [start, end, *records, repair]
+    return _ordered(deliveries, records, [record(item) for item in items])
+
+
 def _inputs(config, opening_cash, minutes, market, several, recovery=()):
     """Check and copy every input, and return the approved Config with all records in order."""
     approved = _approve(config, opening_cash, "SuperTrend", "day", short=Levels(None),
                         consecutive=several, reversals=several)
-    records = _market_records(market, approved.contract, "supertrend:")
-    deliveries = _deliveries(minutes)
-    gap = _one_gap(recovery, approved.contract)
-    if gap:
-        start, end, repair = gap
-        deliveries.extend((bar, repair.discovered_at) for bar in repair.bars)
-    signals, finals = _signals(deliveries, approved.contract)
-    if gap:
-        _check_repair(repair, finals, records)
-        records = [start, end, *records, repair]
-    return approved, _ordered(deliveries, records, [item.signal for item in signals])
+    return approved, _stream(minutes, market, recovery, approved.contract, "supertrend:", _signals,
+                             lambda item: item.signal)
 
 
 def run_supertrend(
