@@ -210,18 +210,15 @@ def run_supertrend_trades(
     minutes: _Minutes, market: list[_Market] | tuple[_Market, ...],
     *, recovery: list[_Recovery] | tuple[_Recovery, ...] = (),
 ) -> ResearchRun:
-    """Simulate consecutive trades and reversals with at most one gap while flat. The caller advances it."""
+    """Simulate consecutive trades and reversals with at most one gap. The caller advances it."""
     approved, records = _inputs(config, opening_cash, minutes, market, True, recovery)
     run = ResearchRun(run_id, approved, opening_cash)
     for record in records:
-        if type(record) is Signal or type(record) is GapStart:
+        if type(record) is Signal:
             # Execute what is due before this millisecond. Only then does the position tell the truth.
-            at = _time(record)
-            if run.clock is None or run.clock < at:
-                run.advance(at - 1)
-            if type(record) is GapStart:
-                require(not run.position, "a gap with an open position is unsupported")
-            elif run.position and (run.position > 0) != (record.direction == "long"):
+            if run.clock is None or run.clock < record.available_at:
+                run.advance(record.available_at - 1)
+            if run.position and (run.position > 0) != (record.direction == "long"):
                 record = replace(record, reverse=True)
         run.process(record)
     return run

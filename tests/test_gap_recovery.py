@@ -260,15 +260,18 @@ class GapRecoveryTests(unittest.TestCase):
             for delay in (0, 1, 10, 210, 211):
                 with self.subTest(side=side, delay=delay):
                     recovery = (replace(start, at=T + delay), end, repair)
-                    if delay == 211:
-                        self.assert_refused(rows, recovery, market)
-                        continue
                     run = simulate(rows, recovery, market)
+                    if delay == 211:
+                        position = D(".0989") if side == "long" else D("-.1009")
+                        self.assertEqual(events(run, "UNRESOLVED", "reason"), [(T + MINUTE, "PARTIAL")])
+                        self.assertEqual((run.status, run.position, events(run, "FILL")),
+                                         ("UNRESOLVED", position, [(T + 210,)]))
+                        continue
                     self.assertEqual(events(run, "MISSED", "signal_id", "reason"),
                                      [(T + delay, signal_id(T), "GAP" if delay else "RECOVERING")])
                     self.assertEqual((run.status, run.position, trace(run, "FILL")), ("HEALTHY", 0, []))
 
-    def test_pending_exit_refused_closed_account_uses_settled_cash(self):
+    def test_pending_exit_freezes_but_closed_account_uses_settled_cash(self):
         for side, price, other, close in SIDES:
             full = flips(side)
             rows, recovery = split(full, len(full) - 4, T + 2 * MINUTE)
@@ -281,12 +284,15 @@ class GapRecoveryTests(unittest.TestCase):
                         Trade("stop", "BTC", "last", trigger, trigger, stop),
                         quote("out", trigger, basis, stop),
                     ] + entry(2, U, other, close)
-                    if offset >= 0:
-                        self.assert_refused(rows, recovery, market)
-                        continue
                     run = simulate(rows, recovery, market)
                     step, fee = Fraction(1, 10000), Fraction(1, 2000)
                     qty = (10000 // (price * step * (1 + fee))) * step
+                    if offset >= 0:
+                        self.assertEqual(events(run, "UNRESOLVED", "reason"), [(T + MINUTE, "PENDING_EXIT")])
+                        self.assertEqual(events(run, "FILL", "quantity"), [(T + 210, qty)])
+                        self.assertEqual((run.status, run.position, run.cash),
+                                         ("UNRESOLVED", sign * qty, 10000 - 12 - qty * price * fee))
+                        continue
                     cash = 10000 - 12 + qty * (sign * (stop - price) - (price + stop) * fee)
                     size = (cash // (close * step * (1 + fee))) * step
                     self.assertEqual(events(run, "FILL", "quantity"),

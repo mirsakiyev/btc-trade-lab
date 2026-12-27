@@ -1,7 +1,8 @@
 # Task 1.26 — SuperTrend: recovery from one gap while flat
 
-Status: implemented, waiting for the owner's acceptance. The first independent review ended with FAIL, the second one, of the final version, with
-PASS (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-27, including its three decisions and all documented limitations. Published on `main` as `3a9f207` on
+the same day with one normal fast-forward push, whose authorization is used and has expired. The first independent review ended with FAIL, the
+second one, of the final version, with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and interface
 
@@ -20,8 +21,8 @@ do not change. The strategy stays inactive.
    deadline. A missing minute that is in neither `minutes` nor the `Backfill` is refused.
 2. **History.** The bars of the `Backfill` count as minutes that arrived at its `discovered_at`. Candles, ATR and SuperTrend are calculated from all
    minutes together, with the earlier history, and keep the real times of arrival. Nothing is filled in or started again.
-3. **Flat account.** If a position is open when the gap starts, the call is refused. An entry that is still pending then is cancelled by the
-   replay (`MISSED`, `GAP`).
+3. **Flat account.** If a position is open when the gap starts, the call is refused; since Task 1.27 it is recovered instead
+   (`docs/open-gap-recovery-1.27.md`). An entry that is still pending then is cancelled by the replay (`MISSED`, `GAP`).
 4. **Complete history.** At `discovered_at` every final minute that has ended by then must have arrived, from the first supplied minute through the
    latest completed one. Otherwise the call is refused. The recovery ends with the millisecond of `discovered_at`.
 5. **Missed signals.** A signal that arrives from the start of the gap to the end of the recovery is recorded as `MISSED` and never trades, also
@@ -84,8 +85,9 @@ minute 12:02 arrives at 12:05:01 without a declared gap, the short signal is dec
 
 ## Limits
 
-- One gap and one repair, only for `run_supertrend_trades`, only while flat. `run_supertrend`, `strategy_signals` and the Hull Suite simulation
-  take no `recovery`, and a restart of the process is not covered. This is not a complete recovery from gaps.
+- One gap and one repair, only for `run_supertrend_trades`; an open position only since Task 1.27. `run_supertrend`,
+  `strategy_signals` and the Hull Suite simulation take no `recovery`, and a restart of the process is not covered. This is not a complete
+  recovery from gaps.
 - The repair must be known when the simulation starts. An unrepaired gap is refused.
 - The recovery does not wait. If a minute that has already ended arrives only after the repair, the call is refused.
 - No parity with TradingView is claimed; the signal comparison (A9) is open. All values are synthetic and say nothing about profitability.

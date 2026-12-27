@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-27 (task 1.26)_
+_Last updated: 2026-12-27 (task 1.27)_
 
 ## Completed
 
@@ -481,13 +481,29 @@ _Last updated: 2026-12-27 (task 1.26)_
     documents. The second one, of the complete result, ended with PASS on 2026-12-27 without a finding.
   - 712 tests pass in a clean copy: the 690 earlier ones, unchanged, and 22 for this task. The experimental replay keeps the same 602 failure
     entries. The new tests do not notice at least 28 wrong variants; the exact total is not confirmed.
+  - The owner accepted it on 2026-12-27, including its three decisions and all documented limitations.
+  - Published on `main` as `3a9f207` on 2026-12-27 with one normal fast-forward push.
+- Task 1.27: recovery of the SuperTrend simulation from one declared gap with an open position (`btclab/supertrend_replay.py`, tests in
+  `tests/test_open_gap_recovery.py`). The spec, results and limits are in `docs/open-gap-recovery-1.27.md`.
+  - The refusal of Task 1.26 is gone, and the replay's own rules (task 1.3) decide: the position stays with its stop, or one estimated exit is
+    booked, or the account freezes as `UNRESOLVED`. The price of the estimate is the stop or a worse open, adjusted against the
+    position by the configured allowance and by rounding to the tick. Missed signals never close or reverse the position. No new formula or
+    setting; the engine version is unchanged, and calls that were accepted before give the same results.
+  - This is not a complete recovery from gaps. No parity with TradingView is claimed; A9 is open. The strategy stays inactive.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first session was interrupted by a crash of the workstation, caused by a
+    faulty checker script of Claude, and was resumed with its own drafts. The first fresh Critical inspect review ended with FAIL on
+    2026-12-27 with two minor findings, both in documents; it found no error in the module or the tests. The first of the two allowed corrections
+    changed only documents. The second one, of the complete result, ended with PASS on the same day without a finding.
+  - 725 tests pass in a clean copy: the 712 earlier ones, two of them with changed expectations because the refusal is gone, and 13 for this task.
+    The experimental replay keeps the same 602 failure entries. The tests do not notice at least 25 wrong variants; the exact total is not
+    confirmed.
   - Not accepted yet and not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.26 is committed locally on top of `a8a8c00` and waits for the owner's acceptance.
+None. Task 1.27 is committed locally on top of `3a9f207` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -496,8 +512,8 @@ None. Task 1.26 is committed locally on top of `a8a8c00` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.25; not 1.26) as a fast-forward to
-  `origin/main`. The 1.25 authorization covered one push, was used on 2026-12-26 for `a8a8c00` and
+  has been granted per task only (0.1, then 1.1 to 1.26; not 1.27) as a fast-forward to
+  `origin/main`. The 1.26 authorization covered one push, was used on 2026-12-27 for `3a9f207` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -756,12 +772,18 @@ None. Task 1.26 is committed locally on top of `a8a8c00` and waits for the owner
   - every repeated instruction is passed on, and the module never looks at the position; IDs that begin with `hull:` are reserved.
 - Gap recovery (1.26), required by the owner: before A9, SuperTrend only, one gap and one repair, a flat account during the gap and the recovery, no
   entry from a missed signal, and an automatic return after a complete repair with new market data.
-- Gap recovery (1.26), chosen in the specification and waiting for the owner's acceptance:
+- Gap recovery (1.26), chosen in the specification and accepted by the owner on 2026-12-27:
   - an optional argument `recovery` of `run_supertrend_trades`; an open position at the start of the gap and data that
     contradicts the repair refuse the whole call;
   - the history must be complete when the repair arrives, through the latest completed minute; otherwise the call is refused, without waiting;
   - a signal of the candle that contains the gap can trade if the recovery ended before the end of that candle.
-- Not approved by the 0.1 or 1.1 to 1.26 authorizations: changes to the PRD's funding
+- Gap recovery with an open position (1.27), required by the owner: LONG and SHORT, the existing model for reconstructed stop exits, a position
+  without a touch stays, ambiguous outcomes freeze, no reversal in retrospect, and an automatic return after a complete repair with new market data.
+- Gap recovery with an open position (1.27), chosen in the specification and waiting for the owner's acceptance:
+  - the argument `recovery` covers it without a switch; two tests of task 1.26 that required the refusal expect the new outcome;
+  - an invalid repair, or one that a last trade contradicts, refuses the call; a valid one with ambiguous evidence gives an `UNRESOLVED` run;
+  - only the minutes of the repair are compared with the stop; elsewhere a stop needs a `Trade` record, as without a gap.
+- Not approved by the 0.1 or 1.1 to 1.27 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -835,8 +857,9 @@ unconfirmed until first use.
 - Candle aggregation, details in `docs/candle-aggregation-1.19.md` under Limits: it trusts the given times of availability, a year of minutes
   takes about 16 to 21 seconds, and bars manipulated so that reading an attribute runs foreign code are not caught. The written form of a
   number (2 or 2.0) is not defined, so a later task that stores or hashes candles as text must first bring numbers into one form.
-- Gap recovery, details in `docs/gap-recovery-1.26.md` under Limits: one gap and one repair while flat, only for the SuperTrend simulation with
-  several trades. Open positions, more gaps, Hull Suite and a restart of the process are not covered.
+- Gap recovery, details in `docs/gap-recovery-1.26.md` and `docs/open-gap-recovery-1.27.md` under Limits: one gap and one repair, only for the
+  SuperTrend simulation with several trades. More gaps, Hull Suite and a restart of the process are not covered. The allowance for an estimated exit
+  is synthetic, and a frozen account cannot be resolved.
 - Hull Suite in the replay, details in `docs/hull-replay-1.25.md` under Limits: a late instruction is lost, a stop needs a `Trade` record, and the
   next buy after a stop can enter again at once.
 - SuperTrend trades, details in `docs/supertrend-trades-1.24.md` under Limits: a signal that is too late or meets a pending exit is lost, and an
@@ -865,11 +888,11 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.26 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: accept task 1.27 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
 47 for task 1.21, 64 for task 1.22, at least
-33 for task 1.23, at least 14 for task 1.24, at least 28 for task 1.25, at least 28 for task 1.26); the owner has
+33 for task 1.23, at least 14 for task 1.24, at least 28 for task 1.25, at least 28 for task 1.26, at least 25 for task 1.27); the owner has
 deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
