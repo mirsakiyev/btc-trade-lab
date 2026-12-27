@@ -28,7 +28,8 @@ strategy framework.
 
 `btclab/supertrend_replay.py` gets one more function: `run_supertrend_trades(run_id, config, opening_cash, minutes, market)`. Arguments, checks
 and result are those of `run_supertrend`, with one difference: its `Config` must have `consecutive` and `reversals` switched on.
-`run_supertrend` still refuses both options. The caller advances the returned run, as before.
+`run_supertrend` still refuses both options. The caller advances the returned run, as before. Task 1.26 adds the optional argument `recovery`
+for one gap while the account is flat (`docs/gap-recovery-1.26.md`).
 
 ## Rules
 

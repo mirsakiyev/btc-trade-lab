@@ -2,12 +2,12 @@
 
 from dataclasses import dataclass, fields, replace
 from decimal import Decimal
-from operator import attrgetter
 from types import NoneType
 
 from btclab.candles import Candle, aggregate
 from btclab.research import (
-    Config, ConflictError, Levels, Mark, MinuteBar, PreTrade, Quote, ResearchError, ResearchRun, Settlement, Signal, Trade,
+    Backfill, Config, ConflictError, GapEnd, GapStart, Levels, Mark, MinuteBar, PreTrade, Quote, ResearchError,
+    ResearchRun, Settlement, Signal, Trade,
 )
 from btclab.research.records import MINUTE, require
 from btclab.supertrend import SuperTrend, supertrend
@@ -15,6 +15,7 @@ from btclab.supertrend import SuperTrend, supertrend
 
 _Minutes = list[tuple[MinuteBar, int]] | tuple[tuple[MinuteBar, int], ...]
 _Market = Quote | Mark | Trade | Settlement
+_Recovery = GapStart | GapEnd | Backfill
 
 
 def _rebuild(record):
@@ -30,6 +31,9 @@ def _rebuild(record):
             value = stored[field.name]
             if type(record) is Config and (type(value) is Levels or type(value) is PreTrade):
                 value = _rebuild(value)
+            elif type(record) is Backfill and field.name == "bars":
+                require(type(value) is tuple and all(type(bar) is MinuteBar for bar in value), "invalid bars")
+                value = tuple(_rebuild(bar) for bar in value)
             elif type(record) is MinuteBar and field.name in ("open", "high", "low", "close", "volume"):
                 # Keep aggregate's stored types before MinuteBar can convert strings or integers.
                 require(type(value) is Decimal or (field.name == "volume" and value is None),
@@ -87,12 +91,13 @@ def _signals(deliveries, contract):
         signal = Signal(f"supertrend:{contract}:5m:{candle.start}", contract, bar,
                         result.available_at, direction=result.signal)
         signals.append(StrategySignal(candle, result, signal))
-    return tuple(signals)
+    return tuple(signals), finals
 
 
 def strategy_signals(minutes: _Minutes, *, contract: str) -> tuple[StrategySignal, ...]:
     """Link each eligible 5m flip to its last final minute."""
-    return _signals(_deliveries(minutes), contract)
+    signals, _ = _signals(_deliveries(minutes), contract)
+    return signals
 
 
 def _approve(config, opening_cash, strategy, preset, **options):
@@ -109,19 +114,24 @@ def _approve(config, opening_cash, strategy, preset, **options):
     return approved
 
 
-def _market_records(market, contract, reserved):
-    """Copy the market records and require the four approved kinds."""
+def _market_records(market, contract, reserved, kinds=(Quote, Mark, Trade, Settlement)):
+    """Copy the market records and require the approved kinds."""
     require(type(market) is list or type(market) is tuple, "expected a list or tuple")
     records = []
     for record in market:
-        require(any(type(record) is kind for kind in (Quote, Mark, Trade, Settlement)),
-                "expected a market record")
+        require(any(type(record) is kind for kind in kinds), "expected a market record")
         record = _rebuild(record)
         require(record.contract == contract, "wrong contract")
         require(type(record) is not Trade or record.basis == "last", "wrong trade basis")
         require(not record.source_id.startswith(reserved), "reserved market ID")
         records.append(record)
     return records
+
+
+def _time(record):
+    if type(record) is GapStart or type(record) is GapEnd:
+        return record.at
+    return record.discovered_at if type(record) is Backfill else record.available_at
 
 
 def _ordered(deliveries, records, instructions):
@@ -132,16 +142,54 @@ def _ordered(deliveries, records, instructions):
         if seen.setdefault(record.source_id, record) != record:
             raise ConflictError("source ID has different content")
     # Stable sorting keeps market records before instructions at the same millisecond.
-    return sorted([*records, *instructions], key=attrgetter("available_at"))
+    return sorted([*records, *instructions], key=_time)
 
 
-def _inputs(config, opening_cash, minutes, market, several):
+def _one_gap(recovery, contract):
+    """Keep the earliest copy of each of the three recovery records."""
+    records = _market_records(recovery, contract, "supertrend:", (GapStart, GapEnd, Backfill))
+    if not records:
+        return None
+    found = {}
+    for record in sorted(records, key=_time):
+        content = frozenset(record.bars) if type(record) is Backfill else record.at
+        known, first = found.setdefault(type(record), (content, record))
+        require(record.source_id == first.source_id, "only one gap and one repair are supported")
+        if content != known:
+            raise ConflictError("source ID has different content")
+    require(len(found) == 3, "expected GapStart, GapEnd and Backfill")
+    return found[GapStart][1], found[GapEnd][1], found[Backfill][1]
+
+
+def _check_repair(repair, finals, records):
+    """Check history at discovery and trades in every minute supplied by the repair."""
+    at = repair.discovered_at
+    # _candles already checked for holes between the first and last final minutes.
+    last_end = at - at % MINUTE
+    require(last_end in finals and all(arrived <= at for end, (arrived, _) in finals.items() if end <= at),
+            "incomplete history at the repair")
+
+    repaired = {bar.start // MINUTE: bar for bar in repair.bars}
+    for record in records:
+        if type(record) is Trade:
+            bar = repaired.get(record.event_time // MINUTE)
+            require(bar is None or bar.low <= record.price <= bar.high, "trade outside its repaired minute")
+
+
+def _inputs(config, opening_cash, minutes, market, several, recovery=()):
     """Check and copy every input, and return the approved Config with all records in order."""
     approved = _approve(config, opening_cash, "SuperTrend", "day", short=Levels(None),
                         consecutive=several, reversals=several)
     records = _market_records(market, approved.contract, "supertrend:")
     deliveries = _deliveries(minutes)
-    signals = _signals(deliveries, approved.contract)
+    gap = _one_gap(recovery, approved.contract)
+    if gap:
+        start, end, repair = gap
+        deliveries.extend((bar, repair.discovered_at) for bar in repair.bars)
+    signals, finals = _signals(deliveries, approved.contract)
+    if gap:
+        _check_repair(repair, finals, records)
+        records = [start, end, *records, repair]
     return approved, _ordered(deliveries, records, [item.signal for item in signals])
 
 
@@ -160,16 +208,20 @@ def run_supertrend(
 def run_supertrend_trades(
     run_id: str, config: Config, opening_cash: Decimal | str | int,
     minutes: _Minutes, market: list[_Market] | tuple[_Market, ...],
+    *, recovery: list[_Recovery] | tuple[_Recovery, ...] = (),
 ) -> ResearchRun:
-    """Simulate one fresh run with consecutive trades and reversals. The caller advances it."""
-    approved, records = _inputs(config, opening_cash, minutes, market, True)
+    """Simulate consecutive trades and reversals with at most one gap while flat. The caller advances it."""
+    approved, records = _inputs(config, opening_cash, minutes, market, True, recovery)
     run = ResearchRun(run_id, approved, opening_cash)
     for record in records:
-        if type(record) is Signal:
+        if type(record) is Signal or type(record) is GapStart:
             # Execute what is due before this millisecond. Only then does the position tell the truth.
-            if run.clock is None or run.clock < record.available_at:
-                run.advance(record.available_at - 1)
-            if run.position and (run.position > 0) != (record.direction == "long"):
+            at = _time(record)
+            if run.clock is None or run.clock < at:
+                run.advance(at - 1)
+            if type(record) is GapStart:
+                require(not run.position, "a gap with an open position is unsupported")
+            elif run.position and (run.position > 0) != (record.direction == "long"):
                 record = replace(record, reverse=True)
         run.process(record)
     return run

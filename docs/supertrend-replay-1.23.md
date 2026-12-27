@@ -74,7 +74,7 @@ simulation described here stays as it is.
    Task 1.9 for payments of 10^19 USDT or more in total, and the caller gets no run.
 10. **No gaps.** `GapStart`, `GapEnd` and `Backfill` are refused in `market`. The gap check of the replay looks only at the minute that a signal
     carries, not at the other four minutes of its 5m candle or at earlier ones. So it could not notice a gap there. Recovery for signals of
-    higher timeframes needs its own task.
+    higher timeframes needs its own task; Task 1.26 covers one gap while the account is flat.
 
 ## Simulated account in the tests
 

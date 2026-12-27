@@ -1,7 +1,8 @@
 # Task 1.25 — Hull Suite in the offline research replay
 
-Status: implemented, waiting for the owner's acceptance. The first independent review ended with FAIL, the second one, of the final version, with
-PASS (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-26, including its two decisions and all documented limitations. Published on `main` as `a8a8c00` on the
+same day with one normal fast-forward push, whose authorization is used and has expired. The first independent review ended with FAIL, the second
+one, of the final version, with PASS (see Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and interface
 
