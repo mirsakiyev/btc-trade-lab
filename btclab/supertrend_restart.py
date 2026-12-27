@@ -15,12 +15,17 @@ def _prepare(run_id, config, opening_cash, minutes, market, recovery):
     minutes = _deliveries(minutes)
     approved, records = _inputs(config, opening_cash, minutes, market, True, recovery)
     run, calls = _trades(run_id, approved, opening_cash, records)
+    return _identity("supertrend trades", run_id, approved, run, minutes, calls), calls
+
+
+def _identity(simulation, run_id, approved, run, minutes, calls):
+    """Return the run ID with the fingerprint, the Config and the opening cash."""
     # The journal knows only the calls made so far. The fingerprint also pins the minutes and the later calls.
-    digest = sha256(b"supertrend trades\n")
+    digest = sha256(simulation.encode() + b"\n")
     # Item by item, so that _dump also checks the range of the times.
     for item in chain.from_iterable(chain(minutes, calls)):
         digest.update(_dump(item).encode() + b"\n")
-    return (f"{run_id}:{digest.hexdigest()}", approved, run.account.opening_cash), calls
+    return f"{run_id}:{digest.hexdigest()}", approved, run.account.opening_cash
 
 
 def _complete(journal, identity, calls):

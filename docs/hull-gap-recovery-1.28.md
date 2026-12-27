@@ -91,7 +91,8 @@ The payment of −0.50 takes effect after the minute of the estimated exits, so 
 
 ## Limits
 
-- One gap and one repair, long only, only offline. More gaps, partial fills, simulated liquidation and a restart of the process are not covered.
+- One gap and one repair, long only, only offline. More gaps, partial fills and simulated liquidation are not covered. A restart of the process
+  follows in Task 1.30 (`docs/hull-restart-1.30.md`).
   This is not a complete recovery from gaps.
 - The limits of Tasks 1.26 and 1.27 on the repair, on estimated exits and on a frozen account also hold here.
 - A skipped sell can leave the long position open for four more hours or longer. Until then only its stop protects it.

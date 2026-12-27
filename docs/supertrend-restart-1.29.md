@@ -1,8 +1,9 @@
 # Task 1.29 — SuperTrend: restart of the simulation
 
-Status: implemented. The owner accepted the four decisions below and the documented limitations on 2026-12-27; the final acceptance of the task and
-its publication are pending. Both independent reviews ended with FAIL; there is no independent PASS. The two sentences that the second one objected
-to were corrected afterwards without another review, as the owner authorized (see Results). Project-authored specification; all values are synthetic.
+Status: accepted by the owner on 2026-12-27, including the four decisions below and all documented limitations. Published on `main` as `476074f` on
+the same day with one normal fast-forward push, whose authorization is used and has expired. Both independent reviews ended with FAIL; there is no
+independent PASS. The two sentences that the second one objected to were corrected afterwards without another review, as the owner authorized (see
+Results). Project-authored specification; all values are synthetic.
 
 ## Purpose and interface
 
@@ -71,7 +72,7 @@ call of 12:14:20, and a new process resumes the file.
   ended with FAIL on 2026-12-27 with four findings. One was important: a time of delivery outside the range of the journal was accepted, and the run
   could then be impossible to resume in a process with another limit for the length of integers. Three were minor, in documents. It calculated the
   example with the same numbers and found no effect that was lost, repeated or wrong. The second correction made the range check complete, added a
-  test and corrected the documents.
+  permanent regression test (`test_repeated_minute_delivery_time_range`) and corrected the documents.
 - The second fresh Critical inspect review, of the complete result, also ended with FAIL on 2026-12-27, with two minor findings, both sentences of
   this document: rule 1 said that also integers are refused that never reach the journal, and decision 4 that rearranged minutes always give the same
   result. It found no error in the module or the tests, no effect that was lost, repeated or wrong, and the same numbers for the example.
@@ -105,7 +106,8 @@ call of 12:14:20, and a new process resumes the file.
 
 ## Limits
 
-- Only the end of a process, only offline and only for `run_supertrend_trades`; Hull Suite is not covered. Loss of power is not covered.
+- Only the end of a process, only offline and only for `run_supertrend_trades`; Hull Suite follows in Task 1.30 (`docs/hull-restart-1.30.md`). Loss of
+  power is not covered.
 - The complete original input must be given again. The simulation cannot be continued with new data.
 - The limits of Task 1.4 hold: another version of the engine refuses the file, a file whose creation was interrupted must be removed by hand, and the
   cost of each call grows with the length of the run.

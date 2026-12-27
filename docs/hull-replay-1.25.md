@@ -13,6 +13,7 @@ replay, its journal, the ledger and the behavior of the SuperTrend simulations d
 
 - `run_hull_suite(run_id, config, opening_cash, minutes, market)` takes the same kinds of arguments as `run_supertrend_trades` (Task 1.24) and
   returns the run; the caller advances it. Task 1.28 adds the optional argument `recovery` for one gap (`docs/hull-gap-recovery-1.28.md`).
+  Task 1.30 adds separate functions that store such a run and resume it after a restart (`docs/hull-restart-1.30.md`).
 - `hull_instructions(minutes, *, contract)` shows the instructions of the same minutes for inspection: a tuple of frozen `HullInstruction` records
   with `candle`, `result` (the `HullSuite` record) and `record` (the record for the replay).
 

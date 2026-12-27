@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-27 (task 1.29)_
+_Last updated: 2026-12-27 (task 1.30)_
 
 ## Completed
 
@@ -521,26 +521,39 @@ _Last updated: 2026-12-27 (task 1.29)_
     ended process with the same input. A fingerprint of the complete input in the run ID binds the file to it, also to the part that is not
     processed yet. Input that differs in a minute, a call, the `Config` or the opening cash is refused.
   - `run_supertrend_trades`, the journal and its format, the replay and the engine version are unchanged. Offline and only for the end of a process;
-    Hull Suite is not covered. A9 is open, and the strategy stays inactive.
+    Hull Suite follows in task 1.30. A9 is open, and the strategy stays inactive.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first of the two allowed corrections came before the first review and
     simplified the code and one rule. The first fresh Critical inspect review ended with FAIL on 2026-12-27 with one important finding, a time of
     delivery that was accepted although it could prevent a restart, and three minor ones in documents. It found no effect that was lost, repeated
     or wrong. The second correction resolved them, except that one sentence stayed inaccurate. The second fresh review, of the complete result, also
     ended with FAIL on the same day, with two minor findings: that sentence and another one in the specification. It found no error in the module or
-    the tests.
+    the tests. A permanent test covers the time of delivery.
   - Both allowed corrections were used. The owner then authorized the correction of the two sentences and the local commit without a third
     independent review, as an explicit exception only for documentation. The module and the tests stayed unchanged. Both FAIL verdicts stand as
     reported; there is no independent PASS.
   - 752 tests pass in a clean copy: the 738 earlier ones, unchanged, and 14 for this task. The experimental replay keeps the same 602 failure
     entries. The new tests do not notice at least 13 wrong variants; the exact total is not confirmed.
-  - The owner accepted the four decisions of the specification and the limitations on 2026-12-27. The final acceptance of the task is pending, and it
-    is not published.
+  - The owner accepted it on 2026-12-27, including its four decisions and all documented limitations.
+  - Published on `main` as `476074f` on 2026-12-27 with one normal fast-forward push.
+- Task 1.30: restart of the Hull Suite simulation (`btclab/hull_restart.py`, tests in `tests/test_hull_restart.py`). The spec, results and limits
+  are in `docs/hull-restart-1.30.md`.
+  - `start_hull_suite` and `resume_hull_suite` work like the functions of task 1.29 and share their private functions for the fingerprint and for
+    completing a file. The fingerprint names the strategy, so the file of one strategy is never continued as the other one.
+  - `run_hull_suite`, both SuperTrend simulations, the fingerprints and run files of task 1.29, the journal and its format, the replay and the engine
+    version are unchanged. Offline and only for the end of a process. A9 is open, and the strategy stays inactive.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first fresh Critical inspect review ended with FAIL on 2026-12-27: two test
+    scenarios lacked two market records of task 1.28 (important), and the specification had two minor errors. It found no error in the modules. The
+    first of the two allowed corrections completed the tests. The second fresh review, of the complete result, ended on the same day with PASS for
+    the implementation and the required tests and one minor finding in the specification, which was corrected without another review.
+  - 766 tests pass in a clean copy: the 752 earlier ones, unchanged, and 14 for this task. The experimental replay keeps the same 602 failure
+    entries. The new tests do not notice at least 14 wrong variants; the exact total is not confirmed.
+  - The owner's final acceptance is pending, and it is not published.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.29 is committed locally on top of `067e2bd` and waits for the owner's acceptance.
+None. Task 1.30 is committed locally on top of `476074f` and waits for the owner's acceptance.
 
 ## Decisions
 
@@ -549,8 +562,8 @@ None. Task 1.29 is committed locally on top of `067e2bd` and waits for the owner
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.28; not 1.29) as a fast-forward to
-  `origin/main`. The 1.28 authorization covered one push, was used on 2026-12-27 for `067e2bd` and
+  has been granted per task only (0.1, then 1.1 to 1.29; not 1.30) as a fast-forward to
+  `origin/main`. The 1.29 authorization covered one push, was used on 2026-12-27 for `476074f` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -833,7 +846,14 @@ None. Task 1.29 is committed locally on top of `067e2bd` and waits for the owner
   - the complete input is simulated in memory before a file is created or continued;
   - two separate functions return the open `RunJournal`;
   - the input must be given again as rule 4 of the specification describes; rearranged minutes, for example, are refused.
-- Not approved by the 0.1 or 1.1 to 1.29 authorizations: changes to the PRD's funding
+- Hull Suite restart (1.30), required by the owner: the implementation of task 1.29 and the run journal, small shared private functions, no
+  framework; `start_hull_suite` and `resume_hull_suite` with the interface of task 1.29; its validation and fingerprint rules; no journal continued
+  as the other strategy; no change of `run_hull_suite`, the engine, the journal format or the files and fingerprints of SuperTrend. The
+  specification adds no further choice.
+- Review rules, approved by the owner with task 1.30: the reviewer judges the implementation with the required tests (PASS or FAIL) and the documents
+  (findings by severity) separately. Material defects need a correction, at most two, and a fresh review. If only minor wording is left, Claude
+  corrects it without another review, and code and tests stay byte for byte as reviewed. Verdicts and findings are recorded as they were given.
+- Not approved by the 0.1 or 1.1 to 1.30 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -908,11 +928,11 @@ unconfirmed until first use.
   takes about 16 to 21 seconds, and bars manipulated so that reading an attribute runs foreign code are not caught. The written form of a
   number (2 or 2.0) is not defined, so a later task that stores or hashes candles as text must first bring numbers into one form.
 - Gap recovery, details in `docs/gap-recovery-1.26.md`, `docs/open-gap-recovery-1.27.md` and `docs/hull-gap-recovery-1.28.md` under Limits: one gap
-  and one repair, for the SuperTrend simulation with several trades and for Hull Suite. More gaps are not covered, and a restart of the process only
-  for SuperTrend (task 1.29). A skipped sell of Hull Suite can leave the long open until a later candle gives another one. The allowance for an
-  estimated exit is synthetic, and a frozen account cannot be resolved.
-- SuperTrend restart, details in `docs/supertrend-restart-1.29.md` under Limits: the complete original input is needed again, new data cannot
-  be added, and the limits of the run journal (task 1.4) hold.
+  and one repair, for the SuperTrend simulation with several trades and for Hull Suite. More gaps are not covered. A skipped sell of Hull Suite
+  can leave the long open until a later candle gives another one. The allowance for an estimated exit is synthetic, and a frozen account cannot
+  be resolved.
+- Restart of SuperTrend and Hull Suite, details in `docs/supertrend-restart-1.29.md` and `docs/hull-restart-1.30.md` under Limits: the complete
+  original input is needed again, new data cannot be added, and the limits of the run journal (task 1.4) hold.
 - Hull Suite in the replay, details in `docs/hull-replay-1.25.md` under Limits: a late instruction is lost, a stop needs a
   `Trade` record except for an estimated exit after a gap (task 1.28), and the next buy after a stop can enter again at once.
 - SuperTrend trades, details in `docs/supertrend-trades-1.24.md` under Limits: a signal that is too late or meets a pending exit is lost, and an
@@ -941,12 +961,12 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: accept task 1.29 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
+Owner: accept task 1.30 or give corrections, and decide on a push. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
 47 for task 1.21, 64 for task 1.22, at least
 33 for task 1.23, at least 14 for task 1.24, at least 28 for task 1.25, at least 28 for task 1.26, at least 25 for task 1.27,
-at least 30 for task 1.28, at least 13 for task 1.29); the owner has deferred those of task 1.16.
+at least 30 for task 1.28, at least 13 for task 1.29, at least 14 for task 1.30); the owner has deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.
