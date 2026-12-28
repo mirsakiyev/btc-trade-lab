@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-28 (task 1.32)_
+_Last updated: 2026-12-28 (task 1.33)_
 
 ## Completed
 
@@ -568,8 +568,7 @@ _Last updated: 2026-12-28 (task 1.32)_
   - Found on the way, as supporting information and not as evidence: a public report of PyneSys ran sources with the same hashes on TradingView, on
     another market and at 30m. Its open-source engine cuts the length of 27.5 to 27 and calculates ATR as task 1.20 does.
 - Task 1.32: import of historical trades (`btclab/trade_import.py`, tests in `tests/test_trade_import.py`). The spec, results and limits are in
-  `docs/trade-import-1.32.md`. **Implementation and tests passed the fifth review on 2026-12-28. Committed locally; the final
-  acceptance and the publication are open.**
+  `docs/trade-import-1.32.md`. **Accepted by the owner on 2026-12-28**, including its documented limitations and accepted risks.
   - Reads trade files of CryptoHFTData that are already on the disk, checks them strictly and stores 1m candles as one private CSV file per month. The
     existing aggregation and signal functions work on them unchanged. No download, funding, order book, fills or backtest.
   - PyArrow 27.0.0 is used only to read these files, in the separate environment `.venv-import`. The simulation does not import it.
@@ -587,14 +586,28 @@ _Last updated: 2026-12-28 (task 1.32)_
     review, of the complete result, ended on 2026-12-28 with PASS for the implementation and the required tests (one minor finding) and with one material
     finding in the spec, a statement about the test gaps. The owner allowed its correction and the local commit without another review, as an exception only for
     documentation.
-  - All 841 supported tests pass, 75 of them new. The engine version is unchanged.
+  - All 841 supported tests pass: 766 earlier ones and 75 new. The engine version is unchanged. At least three wrong versions are not noticed by the tests, the
+    exact total is not known. Accepted too: a wrong trade number in one error message.
   - One private real day equals the official 1m candles of Binance in all 1,440 minutes.
+  - Published on `main` as `287e4d6b2aea1bee55bd7e100f8d9d9285a9f1d2` on 2026-12-28 with one normal fast-forward push, together with `3025946`.
+- Task 1.33: import of historical mark prices (`btclab/mark_import.py`, tests in `tests/test_mark_import.py`). The spec, results and limits are in
+  `docs/mark-import-1.33.md`. **Implementation and tests passed both reviews on 2026-12-28. Committed locally; the final
+  acceptance and the publication are open.**
+  - Reads mark price files of CryptoHFTData that are already on the disk and returns the existing `Mark` records, each update on its own, with event time and receipt
+    apart. Gaps are reported and never filled. Nothing is stored. No funding, index prices, download or change of the engine.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). First fresh Critical inspect review: implementation and required tests PASS without a finding,
+    documents four material and one minor finding. The first of the two allowed corrections changed only the documents. Second fresh review, of the
+    complete result: PASS without a finding, documents one minor finding, corrected under the standing rule. At least 20 wrong versions are not noticed by the tests.
+  - All 866 supported tests pass, 25 of them new. The engine version is unchanged.
+  - One private real day: 86,386 updates and six gaps with 14 missing seconds, as the feasibility check had found. 1m candles built from them equal the official mark
+    candles of Binance in all 1,433 minutes without a gap.
+  - Found: marks come once per second, so with the default freshness limit of 250 ms nearly every entry of the replay would be refused as `STALE_MARK`.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.32 waits for the acceptance of the owner. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new
+None. Task 1.33 waits for the acceptance of the owner. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new
 decision.
 
 ## Decisions
@@ -604,8 +617,8 @@ decision.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.30; not 1.31) as a fast-forward to
-  `origin/main`. The 1.30 authorization covered one push, was used on 2026-12-27 for `1198e3a` and
+  has been granted per task only (0.1, then 1.1 to 1.30 and 1.32; not 1.31 and 1.33) as a fast-forward to
+  `origin/main`. The 1.32 authorization covered one push, was used on 2026-12-28 for `287e4d6` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -905,7 +918,9 @@ decision.
   candles stay outside Git and are not sent to AI services, only counts and statistics. No direct access to Binance while its eligibility in Canada is
   unresolved. Settled funding is validated separately (CandleFeed), a delayed replay is an approved future task. Original files of the provider are trusted when
   they are first accepted; wrong content that the provider publishes is an accepted risk. The provider permits private automated use from Ontario.
-- Not approved by the 0.1 or 1.1 to 1.32 authorizations: changes to the PRD's funding
+- Mark prices (1.33), decided by the owner: the conventions, PyArrow environment and trust model of 1.32; single updates, no candles; the provider's receipt as earliest
+  availability; gaps reported, never filled or recovered; no index prices and no streamed funding; no second stored dataset; settled funding is task 1.34.
+- Not approved by the 0.1 or 1.1 to 1.33 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -1000,6 +1015,8 @@ unconfirmed until first use.
   agreement with Pine is unproven.
 - Market data, details in `docs/trade-import-1.32.md` under Limits: no source of settled funding is confirmed (CryptoHFTData streams only a forecast), and
   no free live feed is confirmed that meets the five-second rule. Days with gaps in the source cannot be imported.
+- Mark prices, details in `docs/mark-import-1.33.md` under Limits: with real marks the default `quote_age_ms` of 250 refuses nearly every entry, a breach that
+  exists only inside a gap is not seen, and a caller must keep the checksums itself to notice changed files.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -1015,13 +1032,14 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: accept or reject task 1.32 and decide on its push. Open decisions: settled funding (a free CandleFeed account), the time
+Owner: accept or reject task 1.33 and decide on its push. Open decisions: the freshness limit for real marks (`quote_age_ms`, which also applies to quotes),
+settled funding (task 1.34, a free CandleFeed account), the time
 of the approved delayed replay, and a verification of A9 without cost. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
 47 for task 1.21, 64 for task 1.22, at least
 33 for task 1.23, at least 14 for task 1.24, at least 28 for task 1.25, at least 28 for task 1.26, at least 25 for task 1.27,
-at least 30 for task 1.28, at least 13 for task 1.29, at least 14 for task 1.30, at least three for task 1.32); the owner has deferred those of task 1.16.
+at least 30 for task 1.28, at least 13 for task 1.29, at least 14 for task 1.30, at least three for task 1.32, at least 20 for task 1.33); the owner has deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.

@@ -1,7 +1,8 @@
 # Task 1.32 — Import of historical trades and 1m candles
 
-Status: the implementation and the required tests passed the fifth independent review on 2026-12-28. Committed locally with the owner's permission; the final
-acceptance and the publication are open. Project-authored specification; the permanent tests use synthetic values only.
+Status: accepted by the owner on 2026-12-28, including its documented limitations and accepted risks. Published on `main` as
+`287e4d6b2aea1bee55bd7e100f8d9d9285a9f1d2` with one normal fast-forward push. The implementation and the required tests passed the fifth independent review; the four before it
+ended with FAIL. Project-authored specification; the permanent tests use synthetic values only.
 
 ## Purpose
 
@@ -135,6 +136,7 @@ python -m venv .venv-import
   minor finding, and with one material finding in this document: the statement that all wrong versions tried are noticed. The reviewer had found three more. They are
   now listed under Limits. The minor finding, a wrong trade number in a message, is listed there too. The owner accepted this correction of the document without
   another review, as an exception only for documentation, and also the minor finding and the uncovered variants. Code and tests are the reviewed ones.
+- The findings on the documents and what became of them are in the table at the end of this section.
 - All 841 supported tests pass: the 766 earlier ones, unchanged, and 75 new, 17 of which need PyArrow and run in its environment. The experimental
   replay keeps its 602 failure entries. The engine version is unchanged, and 12 run files written by `3025946` open and complete with the same state.
 - Real data, private, one day (2026-12-26 UTC, 26 hourly files that were already there): 3,193,199 trades, 445 of them special, 1,440 minutes. Open, high,
@@ -147,6 +149,14 @@ python -m venv .venv-import
   executed days earlier; 644 of them had a reason for refusal.
 - One day takes 15 s and at most 108 MB of memory, and 139 KB as CSV. Estimated from it, a month takes about 7 minutes and 4 MB; its trade files take
   0.6 to 1.4 GB.
+
+| Review | Findings on the documents | What became of them |
+|---|---|---|
+| 1 | Material: too absolute guarantee for interruptions; undisclosed limit of one hour for the late proof; overstated memory protection. Minor: every error said to name file and trade; equal times said to prove a later addition; no free live feed said to exist | Wording corrected, the limit removed, the missing memory checks added |
+| 2 | Material: overstated guarantees for metadata and schema; "nothing is skipped"; contradictions between imports not mentioned. Minor: removal of temporary files; missing units and limits of digits; delayed replay shown as undecided | The minor ones corrected. The material ones were corrected only for the reported cases and came back in review 3 |
+| 3 | Material: metadata and schema; "nothing is skipped"; proof exactly on an hour; contradictions between imports; impossible times across months; links and interruption | Corrected for the reported cases; metadata and schema, contradictions, and impossible times came back in review 4, and the wording about links in part |
+| 4 | Material: physical types; stored values and proof times; order of executions between separate imports; memory check before the count of rows. Minor: hard links; missing page checksums claimed for all files of the provider | Corrected with the fifth correction. The fifth review found all findings on the documents of reviews 1 to 4 corrected or, for month files changed on purpose, excluded by the owner |
+| 5 | Material: the statement that the tests notice all wrong versions tried | Corrected without another review, as the exception of the owner above |
 
 ## Limits
 
@@ -166,4 +176,4 @@ python -m venv .venv-import
 - If PyArrow finds a missing value in a row group, the message can name the last valid trade before the group instead of the faulty one. The file is refused.
 - The tests do not notice at least three wrong versions, found by the fifth review: the symbol checked only for market trades; falling execution times accepted after
   the first trade that proves the end of the range; declared missing values checked only for the first column. The module refuses all three cases. Others may
-  exist.
+  exist; the exact total is not known.
