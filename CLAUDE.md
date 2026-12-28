@@ -86,6 +86,15 @@ architecture decisions, and recurring critical failures, where supported.
   verifies them locally. This needs no further review and uses no correction
   attempt, but code and tests stay byte-identical to the reviewed version. Status
   updates, review results, formatting and test-gap counts need no review either.
+- Scope first (since 2026-12-27, for every task): before coding begins, each
+  implementation task has explicit acceptance requirements and exclusions, in its
+  specification and in every Codex brief, together with this rule. A blocking
+  finding demonstrates at least one of: a violation of an approved acceptance
+  requirement, a genuine economic correctness defect, unintended data loss, or a
+  material operational safety issue. Other hypothetical scenarios are recorded
+  separately as limitations or optional improvements.
+- Reviewers stay independent and may challenge wrong assumptions, also those of
+  the requirements. A genuine defect is never concealed or downgraded.
 - Record every original verdict and finding as it was given. Never call a
   material defect minor wording or claim a PASS that nobody issued. Missing
   external evidence is a limitation, not a PASS.

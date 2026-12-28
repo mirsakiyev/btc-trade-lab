@@ -19,9 +19,10 @@ form. Every task brief states: "Respond in English."
 1. Check `git status` and that no Codex run is still active.
 2. Choose the tier (see "Model routing") and the access mode independently.
 3. Write a focused English task brief (objective, relevant files/context,
-   bounded scope, deliverable, acceptance criteria, constraints, the memory
-   safeguards of CLAUDE.md, the tier with a one-sentence reason, "Respond in
-   English") to the ignored
+   bounded scope, deliverable, constraints, the memory safeguards of CLAUDE.md,
+   the tier with a one-sentence reason, "Respond in English"), with explicit
+   acceptance requirements and exclusions that are fixed before coding begins,
+   and the scope rule of the "Review rules" in CLAUDE.md, to the ignored
    `.orchestration/runs/briefs/<task>.md`. The helper copies it into the run
    directory, so the tier and reason stay with the saved brief.
 4. Run the helper (below) with `-Tier` and wait for it to finish. One
@@ -32,7 +33,9 @@ form. Every task brief states: "Respond in English."
 6. Critical application changes: a fresh `-Tier Critical -Mode inspect` review
    session gets the requirements and the actual diff and hunts for failure cases
    independently. It judges implementation and tests, documentation and, where
-   needed, external evidence separately ("Review rules" in CLAUDE.md). Claude
+   needed, external evidence separately, and lists accepted limitations and
+   optional improvements apart. What may block is defined in the "Review rules"
+   in CLAUDE.md. Claude
    still inspects the changes and ensures relevant tests run before acceptance.
 7. If corrections are needed, reassess (and if warranted raise) the tier, send
    concrete findings and acceptance criteria, and resume the exact recorded

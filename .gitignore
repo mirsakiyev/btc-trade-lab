@@ -3,3 +3,6 @@
 
 # Local, per-user Claude Code settings
 .claude/settings.local.json
+
+# Isolated environment with PyArrow for the import of trade files (docs/trade-import-1.32.md)
+/.venv-import/

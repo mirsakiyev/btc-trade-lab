@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-27 (task 1.31)_
+_Last updated: 2026-12-28 (task 1.32)_
 
 ## Completed
 
@@ -567,12 +567,35 @@ _Last updated: 2026-12-27 (task 1.31)_
     The conflicting instruction about background runs in `ORCHESTRATION.md`, also a finding, is corrected.
   - Found on the way, as supporting information and not as evidence: a public report of PyneSys ran sources with the same hashes on TradingView, on
     another market and at 30m. Its open-source engine cuts the length of 27.5 to 27 and calculates ATR as task 1.20 does.
+- Task 1.32: import of historical trades (`btclab/trade_import.py`, tests in `tests/test_trade_import.py`). The spec, results and limits are in
+  `docs/trade-import-1.32.md`. **Implementation and tests passed the fifth review on 2026-12-28. Committed locally; the final
+  acceptance and the publication are open.**
+  - Reads trade files of CryptoHFTData that are already on the disk, checks them strictly and stores 1m candles as one private CSV file per month. The
+    existing aggregation and signal functions work on them unchanged. No download, funding, order book, fills or backtest.
+  - PyArrow 27.0.0 is used only to read these files, in the separate environment `.venv-import`. The simulation does not import it.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). Both allowed corrections are used, the first one before the first review. First fresh
+    Critical inspect review: implementation and tests FAIL (five blocking, four important findings), documents three material and three minor. Second one, of
+    the complete result: FAIL (five blocking, one important), documents three material and three minor.
+  - The owner then authorized a third correction and a third review, as an exception for this task only. The third fresh
+    review, of the complete result, also ended with FAIL (six blocking, four important), documents six material findings.
+  - The owner then approved a rule with a SHA-256 of the provider for every file. The provider guarantees none, so the owner replaced it by trust on first use with
+    local checksums, and authorized a fourth and last correction and a fourth review, the second exception for this task only. The fourth
+    fresh review, of the complete result, also ended with FAIL (three blocking, five important), documents four material and two minor findings.
+  - The owner then fixed acceptance requirements and exclusions, now in the spec, and authorized a fifth, bounded correction and a fifth review, the third
+    exception for this task only. Accepted limitations: month files changed on purpose together with their hash, and wrong or contradictory content of a
+    provider file that PyArrow reads and whose decoded data keep all rules. The fifth fresh
+    review, of the complete result, ended on 2026-12-28 with PASS for the implementation and the required tests (one minor finding) and with one material
+    finding in the spec, a statement about the test gaps. The owner allowed its correction and the local commit without another review, as an exception only for
+    documentation.
+  - All 841 supported tests pass, 75 of them new. The engine version is unchanged.
+  - One private real day equals the official 1m candles of Binance in all 1,440 minutes.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new decision.
+None. Task 1.32 waits for the acceptance of the owner. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new
+decision.
 
 ## Decisions
 
@@ -870,13 +893,19 @@ None. Task 1.31 is paused by the owner. Do not correct or commit the comparison 
   as the other strategy; no change of `run_hull_suite`, the engine, the journal format or the files and fingerprints of SuperTrend. The
   specification adds no further choice.
 - Review rules (approved with task 1.30) and memory safeguards are permanent since 2026-12-27. They are in `CLAUDE.md` under "Review rules" and
-  "Memory safeguards".
+  "Memory safeguards". Since task 1.32 every task fixes its acceptance requirements and exclusions before coding, and a blocking finding must show a violated
+  requirement, a genuine economic defect, unintended data loss or a material operational safety issue.
 - Budget, set by the owner on 2026-12-27: permanently 0 USD for market data and strategy reference services. No paid subscription, API or dataset, and
   no trial that leads to a payment.
 - Signal comparison (1.31), required by the owner: genuine TradingView results of the original sources, identical candles and settings, every candle
   compared, zero unexplained differences, no tuning, a verdict for each strategy, intentional differences of the Lab apart; without evidence A9 stays
   open. Private material stays outside the repository.
-- Not approved by the 0.1 or 1.1 to 1.31 authorizations: changes to the PRD's funding
+- Market data (1.32), decided by the owner: CryptoHFTData is the primary historical source, PyArrow is allowed only for reading Parquet, 1m candles are
+  stored privately as monthly CSV files, execution time and availability stay separate, and integrity comes before a completed import. Raw data and
+  candles stay outside Git and are not sent to AI services, only counts and statistics. No direct access to Binance while its eligibility in Canada is
+  unresolved. Settled funding is validated separately (CandleFeed), a delayed replay is an approved future task. Original files of the provider are trusted when
+  they are first accepted; wrong content that the provider publishes is an accepted risk. The provider permits private automated use from Ontario.
+- Not approved by the 0.1 or 1.1 to 1.32 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -969,6 +998,8 @@ unconfirmed until first use.
   gives no result, and agreement with TradingView is unproven.
 - Indicators, details in `docs/indicators-1.20.md` under Limits: ATR can depend on where the batch begins, an unrepaired gap gives no result, and
   agreement with Pine is unproven.
+- Market data, details in `docs/trade-import-1.32.md` under Limits: no source of settled funding is confirmed (CryptoHFTData streams only a forecast), and
+  no free live feed is confirmed that meets the five-second rule. Days with gaps in the source cannot be imported.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -984,12 +1015,13 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: decide on the free market-data route (task 1.32) and on a verification of A9 without cost. Also decide whether a later task adds tests for the
+Owner: accept or reject task 1.32 and decide on its push. Open decisions: settled funding (a free CandleFeed account), the time
+of the approved delayed replay, and a verification of A9 without cost. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
 47 for task 1.21, 64 for task 1.22, at least
 33 for task 1.23, at least 14 for task 1.24, at least 28 for task 1.25, at least 28 for task 1.26, at least 25 for task 1.27,
-at least 30 for task 1.28, at least 13 for task 1.29, at least 14 for task 1.30); the owner has deferred those of task 1.16.
+at least 30 for task 1.28, at least 13 for task 1.29, at least 14 for task 1.30, at least three for task 1.32); the owner has deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.
