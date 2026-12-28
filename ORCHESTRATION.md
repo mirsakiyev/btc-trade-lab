@@ -89,10 +89,21 @@ failures, where supported.
 
 ## Supported invocation
 
-Run from the repository root with PowerShell 7 (`pwsh`), one run at a time. A
-long run may exceed the time limit of a foreground command. Then only this one
-supervised command may be detached; wait until it has finished. Meanwhile start
-no other Codex run, test run or heavy check, and leave no process behind.
+Run from the repository root with PowerShell 7 (`pwsh`), one run at a time and
+always in the foreground. No detached or background command is allowed, not even
+one supervised run, and no other background mechanism. Meanwhile start no other
+Codex run, test run or heavy check, and leave no process behind.
+
+- Request a foreground tool timeout of 3900000 ms for every Codex implementation
+  and review run. The launcher keeps its own limit of 60 minutes
+  (`-TimeoutMinutes`, do not raise it). Ordinary short commands keep their normal
+  timeout.
+- This needs the Git-ignored `.claude/settings.local.json` with
+  `BASH_MAX_TIMEOUT_MS` = `"3900000"` and `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` =
+  `"1"` under `env`. If the tool does not allow this timeout, do not start the
+  run; report it.
+- If a command times out, stop and report. Verify that no Codex process is still
+  active before any retry.
 
 Standard implementation:
 

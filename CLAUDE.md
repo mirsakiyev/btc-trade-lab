@@ -107,6 +107,11 @@ up the memory before.
 - A custom check script is one process: no self-invocation, recursion,
   `multiprocessing`, process pools or uncontrolled child processes. Read a
   temporary script before running it.
+- Foreground only: no detached or background command, not even one supervised
+  Codex run, and no other background mechanism. Codex runs get a foreground tool
+  timeout of 3900000 ms (see ORCHESTRATION.md); short commands keep theirs. If a
+  command times out, stop and report, and verify that no Codex process is active
+  before any retry.
 - Heavy verification and Codex sessions run one after the other, without parallel
   test workers.
 - Bounded data and iteration counts; one case at a time, released before the

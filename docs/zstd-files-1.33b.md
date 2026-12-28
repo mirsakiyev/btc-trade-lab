@@ -1,6 +1,7 @@
 # Task 1.33B — Historical files with an outer Zstandard layer
 
-Status: the owner accepted the implementation by exception on 2026-12-28. All three independent reviews ended with FAIL; there is no independent PASS. Committed locally; the publication is open.
+Status: accepted by the owner by exception on 2026-12-28, including its documented limitations, accepted risks, uncovered test variants and the recorded background runs. All three independent reviews ended
+with FAIL; there is no independent PASS. Published on `main` as `625f57bfc2839fe677a37b1f435e43b100ba668b` with one normal fast-forward push; that authorization is used and has expired.
 Project-authored specification; the permanent tests use synthetic values only.
 
 ## Purpose

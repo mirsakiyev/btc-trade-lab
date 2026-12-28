@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-28 (task 1.33B)_
+_Last updated: 2026-12-28 (publication of task 1.33B, foreground execution)_
 
 ## Completed
 
@@ -622,8 +622,8 @@ _Last updated: 2026-12-28 (task 1.33B)_
     observations about marks, not trades.
   - Published on `main` as `34f2bf14629952edeeed2058b6d6eb2f3c2b5398` on 2026-12-28 with one normal fast-forward push.
 - Task 1.33B: historical files with an outer Zstandard layer (`btclab/trade_import.py`, `btclab/mark_import.py`, tests in `tests/test_zstd_files.py`). The spec,
-  results and limits are in `docs/zstd-files-1.33b.md`. **The owner accepted the implementation by exception on
-  2026-12-28; there is no independent PASS. Committed locally; the publication is open.**
+  results and limits are in `docs/zstd-files-1.33b.md`. **Accepted by the owner by exception on
+  2026-12-28**, including its documented limitations, accepted risks, uncovered test variants and the recorded background runs; there is no independent PASS.
   - Both importers read ordinary Parquet and Parquet that was compressed once more as a whole. The first bytes of the file decide. The SHA-256 stays that of the
     original file, the decompressed content is limited to 256 MiB, and nothing decompressed is stored. Mark files must now begin with `PAR1` or a Zstandard frame. All other rules of
     tasks 1.32 and 1.33 and the engine version are unchanged.
@@ -637,12 +637,13 @@ _Last updated: 2026-12-28 (task 1.33B)_
     tests are those of the third review. All three FAIL verdicts stand as given.
   - Five of the seven Codex runs were detached commands, one at a time and supervised, against the rule of the owner for this task, no background jobs.
   - All 895 supported tests pass, 15 of them new. 23 of 24 real wrapped mark files load; one breaks an existing rule about times. No real wrapped trade file is available. The tests do not notice at least seven wrong versions.
+  - Published on `main` as `625f57bfc2839fe677a37b1f435e43b100ba668b` on 2026-12-28 with one normal fast-forward push.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.33B is committed locally and waits for the decision about its publication. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new
+None. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new
 decision.
 
 ## Decisions
@@ -652,8 +653,8 @@ decision.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.30 and 1.32 to 1.33A; not 1.31 and 1.33B) as a fast-forward to
-  `origin/main`. The 1.33A authorization covered one push, was used on 2026-12-28 for `34f2bf1` and
+  has been granted per task only (0.1, then 1.1 to 1.30 and 1.32 to 1.33B; not 1.31) as a fast-forward to
+  `origin/main`. The 1.33B authorization covered one push, was used on 2026-12-28 for `625f57b` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -965,6 +966,8 @@ decision.
   After the third one: PyArrow is the trusted Zstandard decoder within the import, and an own check of every internal rule of the format is excluded, as for Parquet. Complete decompression, right results, memory limits and
   all checks of sources and market data are not waived.
 - Corrections of task 1.33B: a third correction and a third review, authorized by the owner on 2026-12-28 as an exception only for this task. The normal limit of two corrections stays.
+- Foreground execution only, permanent, decided by the owner on 2026-12-28: no detached or background commands, not even one supervised Codex run. The rules are in `CLAUDE.md` and
+  `ORCHESTRATION.md`.
 - Settled funding, decided by the owner on 2026-12-28 for later tasks, not implemented:
   - task 1.34A covers the evidence for funding, task 1.34B the payments of the account; neither is started;
   - the first post-roll rate of CryptoHFTData, the first one streamed after the stream has moved on to the next funding time, is only a candidate until it is confirmed. Rates that were
@@ -1088,7 +1091,7 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: decide on the push of task 1.33B. Then task 1.34A (evidence for settled funding) needs its own authorization. Open decisions: a free CandleFeed account, the time
+Owner: authorize task 1.34A (evidence for settled funding) or choose another task. Open decisions: a free CandleFeed account, the time
 of the approved delayed replay, and a verification of A9 without cost. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
