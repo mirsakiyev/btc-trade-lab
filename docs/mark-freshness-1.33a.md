@@ -1,7 +1,7 @@
 # Task 1.33A — Own freshness limit for mark prices
 
-Status: the implementation and the required tests passed both independent reviews on 2026-12-28. Committed locally; the final acceptance of the owner and the
-publication are open. Project-authored specification; the permanent tests use synthetic values only.
+Status: accepted by the owner on 2026-12-28, including its documented limitations and at least eleven uncovered test variants. Published on `main` as
+`34f2bf14629952edeeed2058b6d6eb2f3c2b5398` with one normal fast-forward push. The implementation and the required tests passed both independent reviews without a finding. Project-authored specification; the permanent tests use synthetic values only.
 
 ## Purpose
 
@@ -39,13 +39,13 @@ program; migration of old run files; changes of the strategies, the importers or
    records of the same millisecond stay.
 3. **Zero** is valid: a mark is then fresh only in the millisecond of its event.
 4. **`None` and the same number.** `None` and an explicit value equal to `quote_age_ms` give the same simulation, but they are different settings: a restart
-   that exchanges one for the other is refused.
+   that exchanges one for the other is refused. The owner confirmed this strict matching with the acceptance.
 5. **Engine version.** The change of `btclab/research` changes the engine version. By the rule of Task 1.4, earlier run files are refused without a change of the file.
 
 ## Research settings
 
 Approved by the owner as the first settings for historical research: `quote_age_ms=250`, `mark_age_ms=1500`, `signal_deadline_ms=5000`, `processing_ms=10`,
-`order_delay_ms=200`. All but `mark_age_ms` are the defaults. The 1,500 ms are an assumption that can be changed, and a caller has to select them.
+`order_delay_ms=200`. All but `mark_age_ms` are the defaults. The 1,500 ms are a provisional assumption that can be changed, and a caller has to select them.
 
 ## Required tests
 

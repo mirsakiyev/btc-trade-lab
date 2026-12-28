@@ -26,6 +26,7 @@ _DAY = timedelta(days=1)
 _HOUR = 60 * MINUTE
 _NS = 1_000_000
 _EARLIEST = 1_567_296_000_000  # 2019-09-01 UTC
+_ZSTD = re.compile(rb"\x28\xb5\x2f\xfd|[\x50-\x5f]\x2a\x4d\x18").match
 _PRICE = re.compile(r"[0-9]{1,15}(?:\.[0-9]0*)?").fullmatch
 _QUANTITY = re.compile(r"[0-9]{1,15}(?:\.[0-9]{1,3}0*)?").fullmatch
 _HEADER = b"start,open,high,low,close,volume,trades,first_id,last_id,available_at\n"
@@ -77,6 +78,24 @@ def _bytes(path):
     return data
 
 
+def _parquet(path, data):
+    if not _ZSTD(data):
+        return data
+    import pyarrow as pa
+
+    content = bytearray()
+    with pa.CompressedInputStream(pa.BufferReader(data), "zstd") as stream:
+        while True:
+            _check_memory(path)
+            block = stream.read(1 << 20)
+            if not block:
+                break
+            require(len(content) + len(block) <= 256 << 20, f"{path}: decompressed size exceeds 256 MiB")
+            content.extend(block)
+    require(content[:4] == content[-4:] == b"PAR1", f"{path}: invalid Parquet signature")
+    return content
+
+
 def _chunks(source, footer, path):
     spans, total = [], 0
     for i in range(source.num_row_groups):
@@ -109,6 +128,7 @@ def read_trades(path, data=None):
         if data is None:
             _check_memory(path)
             data = _bytes(Path(path))
+        data = _parquet(path, data)
         require(data[:4] == data[-4:] == b"PAR1", f"{path}: invalid Parquet signature")
         import pyarrow as pa
         import pyarrow.compute as pc

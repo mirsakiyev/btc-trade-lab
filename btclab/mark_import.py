@@ -8,7 +8,7 @@ from itertools import chain
 from typing import NamedTuple
 
 from btclab.research.records import Mark, ResearchError, require
-from btclab.trade_import import _bytes, _check_memory, _folder, _EARLIEST, _HOUR, _NS
+from btclab.trade_import import _bytes, _check_memory, _folder, _parquet, _EARLIEST, _HOUR, _NS
 
 
 _PRICE = re.compile(r"[0-9]{1,15}(?:\.[0-9]{1,8})?").fullmatch
@@ -34,6 +34,8 @@ def _read_marks(path, data):
 
         pa.set_cpu_count(1)
         pa.set_io_thread_count(1)
+        data = _parquet(path, data)
+        require(data[:4] == b"PAR1", f"{path}: invalid Parquet signature")
         i, s = pa.int64(), pa.string()
         fields = [("received_time", i), ("event_time", i), ("symbol", s), ("mark_price", s),
                   ("index_price", s), ("estimated_settle_price", s), ("funding_rate", s),

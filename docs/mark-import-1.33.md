@@ -48,7 +48,8 @@ The files are `RAW/binance_futures/YYYY-MM-DD/HH/BTCUSDT_mark_price.parquet`. Th
 ## Rules
 
 1. **Refusal.** Every violation raises `ResearchError` with its reason, and for a file with its path. There is no partial result.
-2. **Files.** Every hourly file of the range must exist and have at least one row. Its bytes are read once; the SHA-256 and PyArrow use the same bytes. If
+2. **Files.** Every hourly file of the range must exist and have at least one row. Its bytes are read once; the SHA-256 and PyArrow use the same bytes. Since Task 1.33B a file can have
+   an outer Zstandard layer (`docs/zstd-files-1.33b.md`); PyArrow then reads its decompressed content. Every other file must begin with `PAR1`. If
    `known` holds a SHA-256 for the hour, it must be equal. So a caller that keeps `sources` and passes it again notices a later change of a file.
 3. **Schema.** Exactly these eight columns with these names and types, in this order: `received_time` int64, `event_time` int64, `symbol` string, `mark_price`
    string, `index_price` string, `estimated_settle_price` string, `funding_rate` string, `next_funding_time` int64. Only the first four are decoded, and none of

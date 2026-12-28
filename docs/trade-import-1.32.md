@@ -11,7 +11,8 @@ aggregation (Task 1.19) and signal functions (Tasks 1.21 and 1.22) then work on 
 order book, fills or backtest. No existing module changes.
 
 Decisions of the owner: the budget for market data is permanently 0 USD. CryptoHFTData is the primary historical source (BTCUSDT USD-M perpetual
-of Binance, since 2025-06-28, no account). PyArrow is allowed only for reading its Parquet files.
+of Binance, since 2025-06-28, no account). PyArrow is allowed only for reading its Parquet files, since Task 1.33B also for
+removing an outer Zstandard layer.
 
 ## Trust in the source
 
@@ -55,7 +56,7 @@ Excluded, as accepted limitations:
 Files keep the provider's layout, `RAW/binance_futures/YYYY-MM-DD/HH/BTCUSDT_trades.parquet`. The result is `OUT/BTCUSDT-1m-YYYY-MM.csv`. Both folders
 must lie outside the repository.
 
-PyArrow lives in its own environment, which Git ignores. The simulation never imports it, and only `read_trades` does:
+PyArrow lives in its own environment, which Git ignores. The simulation never imports it; only the functions that read these files do:
 
 ```
 python -m venv .venv-import
@@ -67,7 +68,8 @@ python -m venv .venv-import
 1. **Refusal.** Any violation raises `ResearchError` with its reason, and for a trade with its file and number. No decoded trade is repaired, skipped or
    filled in, and no month file changes.
 2. **Files.** An hourly file above 256 MiB is refused unread (the largest one seen has 30 MB). Its bytes are read once; the SHA-256 and PyArrow use the same
-   bytes. It has exactly the nine known columns with their names and types, in their order. These statements of the file about itself are checked, and no
+   bytes. Since Task 1.33B a file can have an outer Zstandard layer (`docs/zstd-files-1.33b.md`); then the SHA-256 still belongs to the file, and the following statements to its
+   decompressed content. It has exactly the nine known columns with their names and types, in their order. These statements of the file about itself are checked, and no
    others: the signature `PAR1` at both ends; the embedded Arrow schema, also whether values may be missing; for each column in each row group the name, the
    physical type, the number of values and of nulls, a place in the file that no other column shares, and the smallest and largest value; the number of rows,
    also when PyArrow counts the content (`scan_contents`). Page checksums, extremes and the embedded schema are checked if the file has them. Refused are all
@@ -170,7 +172,7 @@ python -m venv .venv-import
 - Every import and every loading reads all month files of the folder, about two seconds for each. A damaged one stops both. Files in different folders are
   not compared.
 - The exclusions above.
-- Settled funding is missing: the provider only streams a forecast. A second source is checked separately. There is no confirmed free live feed;
+- Settled funding is missing: no rate that the provider streams is confirmed as the settled one. The evidence is a later task (1.34A). There is no confirmed free live feed;
   a delayed replay is an approved future task.
 - A9 stays INCOMPLETE for both strategies. Signals on these candles are no evidence of parity with TradingView.
 - If PyArrow finds a missing value in a row group, the message can name the last valid trade before the group instead of the faulty one. The file is refused.

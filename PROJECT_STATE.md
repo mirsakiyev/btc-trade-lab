@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-28 (task 1.33A)_
+_Last updated: 2026-12-28 (task 1.33B)_
 
 ## Completed
 
@@ -604,24 +604,45 @@ _Last updated: 2026-12-28 (task 1.33A)_
     Task 1.33A follows from it.
   - Published on `main` as `d2a7c1e94d2a42902756ad4b00c81729c06f0336` on 2026-12-28 with one normal fast-forward push.
 - Task 1.33A: own freshness limit for marks (`Config.mark_age_ms`, tests in `tests/test_mark_freshness.py`). The spec, results and limits are in
-  `docs/mark-freshness-1.33a.md`. **Implementation and tests passed both reviews on 2026-12-28. Committed locally; the final
-  acceptance and the publication are open.**
+  `docs/mark-freshness-1.33a.md`. **Accepted by the owner on 2026-12-28**, including its documented limitations, the new engine version and at least eleven
+  uncovered test variants.
   - Without the setting the limit is `quote_age_ms` as before. With it, all decisions about marks use it (both entry checks, every margin check with
     liquidation and recovery), and all decisions about quotes keep `quote_age_ms`. No other rule changed.
-  - The engine version changed from `1878de11` to `58d99464`. Run files of earlier versions are refused and stay untouched.
+  - The engine version changed from `1878de116d14d5edb08ca3ce406759c0d425691d5723ece1475138c6a74386a1` to
+    `58d99464954b660c1889b1e7e04f62c3a6031732ffd43b24377e9c6e511a2131`. Run files of earlier versions are refused and stay untouched; there is no migration. A
+    restart also refuses to exchange a missing setting for an explicit value equal to `quote_age_ms`, or the reverse.
   - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). First fresh Critical inspect review: implementation and required tests PASS without a finding,
     documents two material and one minor finding. The first of the two allowed corrections changed only the documents. Second fresh review, of the
-    complete result: PASS without any finding, also in the documents. At least eleven wrong versions are not noticed by the tests.
+    complete result: PASS without any finding, also in the documents. The three corrected findings were a statement in the document of task 1.33 about marks and
+    signals of one millisecond that left out reversals, the reason for refused entries in this file, and an unclear column name. At least eleven wrong versions are
+    not noticed by the tests.
   - All 880 supported tests pass, 14 of them new. In 14,040 synthetic runs the complete state equals that of the old engine; for runs with the
     setting, the old engine was given a separate limit for marks from outside.
   - Real data, one hour, quotes fixed at 250 ms: a mark was fresh at both entry checks for 0 of 59 candles at 250 ms, 58 at 1,250 ms and 59 at 1,500 ms. These are
     observations about marks, not trades.
+  - Published on `main` as `34f2bf14629952edeeed2058b6d6eb2f3c2b5398` on 2026-12-28 with one normal fast-forward push.
+- Task 1.33B: historical files with an outer Zstandard layer (`btclab/trade_import.py`, `btclab/mark_import.py`, tests in `tests/test_zstd_files.py`). The spec,
+  results and limits are in `docs/zstd-files-1.33b.md`. **The owner accepted the implementation by exception on
+  2026-12-28; there is no independent PASS. Committed locally; the publication is open.**
+  - Both importers read ordinary Parquet and Parquet that was compressed once more as a whole. The first bytes of the file decide. The SHA-256 stays that of the
+    original file, the decompressed content is limited to 256 MiB, and nothing decompressed is stored. Mark files must now begin with `PAR1` or a Zstandard frame. All other rules of
+    tasks 1.32 and 1.33 and the engine version are unchanged.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first of the two allowed corrections came before the first review. First fresh Critical inspect review:
+    implementation and required tests FAIL (one blocking, two important findings), documents two material and two minor, real files PASS for marks and INCOMPLETE for trades. The owner then excluded
+    frames that need a window above 128 MiB, one of the important findings. Second one, of the complete result: FAIL (one blocking, one important), documents one material and three minor, real files as before.
+  - Findings of the second one: a constructed mark file with a damaged first frame passed as an ordinary one with a wrong price, because ordinary mark files had no check of their first four bytes; a private reader no
+    longer took one unusual kind of `memoryview`. The owner authorized a third correction and a third review and decided that such files are refused and that only `bytes` are supported.
+  - Third one, of the complete result: FAIL (one important), documents one material and two minor, real files as before. PyArrow, and so both importers, accept some Zstandard frames that break a rule of the format;
+    the content was complete and unchanged. The owner accepted this as a limitation and allowed the correction of the three statements in the spec without another review, as an exception only for documentation. Code and
+    tests are those of the third review. All three FAIL verdicts stand as given.
+  - Five of the seven Codex runs were detached commands, one at a time and supervised, against the rule of the owner for this task, no background jobs.
+  - All 895 supported tests pass, 15 of them new. 23 of 24 real wrapped mark files load; one breaks an existing rule about times. No real wrapped trade file is available. The tests do not notice at least seven wrong versions.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. Task 1.33A waits for the acceptance of the owner. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new
+None. Task 1.33B is committed locally and waits for the decision about its publication. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new
 decision.
 
 ## Decisions
@@ -631,8 +652,8 @@ decision.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.30, 1.32 and 1.33; not 1.31 and 1.33A) as a fast-forward to
-  `origin/main`. The 1.33 authorization covered one push, was used on 2026-12-28 for `d2a7c1e` and
+  has been granted per task only (0.1, then 1.1 to 1.30 and 1.32 to 1.33A; not 1.31 and 1.33B) as a fast-forward to
+  `origin/main`. The 1.33A authorization covered one push, was used on 2026-12-28 for `34f2bf1` and
   has expired, like the earlier ones; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
@@ -927,17 +948,32 @@ decision.
 - Signal comparison (1.31), required by the owner: genuine TradingView results of the original sources, identical candles and settings, every candle
   compared, zero unexplained differences, no tuning, a verdict for each strategy, intentional differences of the Lab apart; without evidence A9 stays
   open. Private material stays outside the repository.
-- Market data (1.32), decided by the owner: CryptoHFTData is the primary historical source, PyArrow is allowed only for reading Parquet, 1m candles are
+- Market data (1.32), decided by the owner: CryptoHFTData is the primary historical source, PyArrow is allowed only for reading Parquet (since 1.33B also for removing an outer Zstandard layer), 1m candles are
   stored privately as monthly CSV files, execution time and availability stay separate, and integrity comes before a completed import. Raw data and
   candles stay outside Git and are not sent to AI services, only counts and statistics. No direct access to Binance while its eligibility in Canada is
-  unresolved. Settled funding is validated separately (CandleFeed), a delayed replay is an approved future task. Original files of the provider are trusted when
+  unresolved. Settled funding still needs its own validation, a later task (1.34A; CandleFeed was named for it, and an account there is still an open decision), a delayed replay is an approved future task. Original files of the provider are trusted when
   they are first accepted; wrong content that the provider publishes is an accepted risk. The provider permits private automated use from Ontario.
 - Mark prices (1.33), decided by the owner: the conventions, PyArrow environment and trust model of 1.32; single updates, no candles; the provider's receipt as earliest
   availability; gaps reported, never filled or recovered; no index prices and no streamed funding; no second stored dataset; settled funding is task 1.34.
 - Freshness of marks (1.33A), decided by the owner: one optional last field of `Config`, `None` inherits `quote_age_ms`; first settings for historical research
   `quote_age_ms=250`, `mark_age_ms=1500`, `signal_deadline_ms=5000`, `processing_ms=10`, `order_delay_ms=200`, selected by the caller, defaults unchanged; the new
-  engine version is accepted, without migration of old run files.
-- Not approved by the 0.1 or 1.1 to 1.33A authorizations: changes to the PRD's funding
+  engine version is accepted, without migration of old run files. With the acceptance: 1,500 ms stay provisional, and a missing setting and an equal explicit value stay
+  different settings at a restart.
+- Files with an outer Zstandard layer (1.33B), decided by the owner: both importers, detection by content, PyArrow in its existing environment also for this decompression, at most
+  256 MiB for the file and for its content, SHA-256 of the original bytes, no stored decompressed copies. After the first review: frames that need a window of more than 128 MiB
+  and one byte are excluded. After the second one: every mark file must begin with a known signature, also if it was accepted before, and the private readers support only `bytes`.
+  After the third one: PyArrow is the trusted Zstandard decoder within the import, and an own check of every internal rule of the format is excluded, as for Parquet. Complete decompression, right results, memory limits and
+  all checks of sources and market data are not waived.
+- Corrections of task 1.33B: a third correction and a third review, authorized by the owner on 2026-12-28 as an exception only for this task. The normal limit of two corrections stays.
+- Settled funding, decided by the owner on 2026-12-28 for later tasks, not implemented:
+  - task 1.34A covers the evidence for funding, task 1.34B the payments of the account; neither is started;
+  - the first post-roll rate of CryptoHFTData, the first one streamed after the stream has moved on to the next funding time, is only a candidate until it is confirmed. Rates that were
+    really settled and the mark prices of the settlement are required;
+  - the public dataset of Torch-Trade is deferred, because its licence is unclear. The official monthly file for November 2026 (90 settlements with rate, time and interval, without mark
+    prices) is preserved privately as a reference;
+  - no automatic delay of 15 seconds. Later research may compare no additional delay with 15 seconds after the nominal settlement, and respects when the evidence was really available;
+  - eligibility by effective time and the rules for unknown order stay. Fills within 15 seconds before or after a settlement are only marked for diagnosis.
+- Not approved by the 0.1 or 1.1 to 1.33B authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -1030,11 +1066,13 @@ unconfirmed until first use.
   gives no result, and agreement with TradingView is unproven.
 - Indicators, details in `docs/indicators-1.20.md` under Limits: ATR can depend on where the batch begins, an unrepaired gap gives no result, and
   agreement with Pine is unproven.
-- Market data, details in `docs/trade-import-1.32.md` under Limits: no source of settled funding is confirmed (CryptoHFTData streams only a forecast), and
+- Market data, details in `docs/trade-import-1.32.md` under Limits: no source of settled funding is confirmed (of the rates that CryptoHFTData streams, one is a candidate; see the decisions), and
   no free live feed is confirmed that meets the five-second rule. Days with gaps in the source cannot be imported.
 - Mark prices, details in `docs/mark-import-1.33.md` under Limits: a limit of 250 ms for marks, in force as long as neither `mark_age_ms` (1.33A) nor
   `quote_age_ms` is changed, refuses nearly every entry of the tested hour with real marks, a breach that
   exists only inside a gap is not seen, and a caller must keep the checksums itself to notice changed files.
+- Files with an outer Zstandard layer, details in `docs/zstd-files-1.33b.md` under Limits: the same hour in the other form counts as another source and conflicts with a recorded
+  SHA-256, no real trade file of this form was available for a check, PyArrow is trusted as the decoder, and frames that need a window above 128 MiB are refused.
 - Cost-basis precision grows by about 2 digits per partial exit. The journal
   rebuilds it by replay and never stores it. Replaying 401 events took about
   0.03 s; there is no snapshotting yet.
@@ -1050,13 +1088,13 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: accept or reject task 1.33A and decide on its push. Open decisions: settled funding (task 1.34, a free CandleFeed account), the time
+Owner: decide on the push of task 1.33B. Then task 1.34A (evidence for settled funding) needs its own authorization. Open decisions: a free CandleFeed account, the time
 of the approved delayed replay, and a verification of A9 without cost. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
 47 for task 1.21, 64 for task 1.22, at least
 33 for task 1.23, at least 14 for task 1.24, at least 28 for task 1.25, at least 28 for task 1.26, at least 25 for task 1.27,
-at least 30 for task 1.28, at least 13 for task 1.29, at least 14 for task 1.30, at least three for task 1.32, at least 20 for task 1.33, at least eleven for task 1.33A); the owner has deferred those of task 1.16.
+at least 30 for task 1.28, at least 13 for task 1.29, at least 14 for task 1.30, at least three for task 1.32, at least 20 for task 1.33, at least eleven for task 1.33A, at least seven for task 1.33B); the owner has deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.
