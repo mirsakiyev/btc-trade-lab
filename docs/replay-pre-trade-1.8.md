@@ -55,7 +55,8 @@ Without `PreTrade`:
    with an older event time than the current. A gap clears it, and only a mark with an event time at
    or after the gap end counts again.
 2. A check needs a current mark whose age from its event time is 0 to `quote_age_ms`, inclusive. One
-   mark may serve both checks if it is still fresh.
+   mark may serve both checks if it is still fresh. Since Task 1.33A (`docs/mark-freshness-1.33a.md`) the limit is `mark_age_ms`
+   if that is set.
 3. No mark, or one that is too old, blocks the entry. A candle, trade or quote never replaces it.
 
 ## Values of both checks

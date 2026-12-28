@@ -1,7 +1,8 @@
 # Task 1.33 — Import of historical mark prices
 
-Status: the implementation and the required tests passed both independent reviews on 2026-12-28. Committed locally; the final acceptance of the owner and the
-publication are open. Project-authored specification; the permanent tests use synthetic values only.
+Status: accepted by the owner on 2026-12-28, including its documented limitations and at least 20 uncovered test variants. Published on `main` as
+`d2a7c1e94d2a42902756ad4b00c81729c06f0336` with one normal fast-forward push. The implementation and the required tests passed both independent reviews without a finding.
+Project-authored specification; the permanent tests use synthetic values only.
 
 ## Purpose
 
@@ -73,8 +74,9 @@ The files are `RAW/binance_futures/YYYY-MM-DD/HH/BTCUSDT_mark_price.parquet`. Th
 ## Use in the replay
 
 The marks go into the market records of the existing simulations or one by one into `ResearchRun.process`, ordered by `available_at` with the other records.
-As before, a run takes marks only with `PreTrade`, a mark counts for the decision on a signal of the same millisecond only if it is processed before the signal, and the engine decides about
-freshness with `quote_age_ms`. A gap is not translated into `GapStart` or `GapEnd`; only `gaps` tells the caller. It means that no event time was observed between
+As before, a run takes marks only with `PreTrade`. An ordinary entry is decided when its signal is processed, so a mark of the same millisecond counts for this decision only if it is
+processed before the signal. The opposite entry of a reversal is decided later, after the closing fill (Task 1.14), also with marks that came after the signal. The engine decides about
+freshness with `quote_age_ms`, or since Task 1.33A (`docs/mark-freshness-1.33a.md`) with `mark_age_ms` if that is set. A gap is not translated into `GapStart` or `GapEnd`; only `gaps` tells the caller. It means that no event time was observed between
 its two ends. An update from before the gap can still be received during it, and the engine treats it by its normal rules.
 
 ## Required tests
@@ -92,7 +94,8 @@ index columns.
   end always counted as missing; every missing value a reason to split the range); `PreTrade` and the order within a millisecond were not mentioned. The first of
   the two allowed corrections changed only the documents. The second fresh review, of the complete
   result, ended on the same day with PASS, without a finding, and with one minor finding in this document (from where the distance to the end of the range is measured),
-  corrected afterwards without another review, as the standing rule allows. Code and tests are the reviewed ones.
+  corrected afterwards without another review, as the standing rule allows. Code and tests are the reviewed ones. The first review of Task 1.33A later found that the added
+  sentence about the order within a millisecond was too general, because it left out reversals; it was corrected there.
 - All 866 supported tests pass: the 841 earlier ones, unchanged, with the 17 that need PyArrow, and 25 new, five of which need it. The experimental replay keeps its 602
   failure entries. The engine version is unchanged, and 12 run files written by `287e4d6` open and complete with the same state.
 - An own set-based model of the rules agrees with the module on 9,000 random synthetic imports; 2,155 of the first 6,000 had a reason for refusal.
@@ -110,7 +113,7 @@ index columns.
 - **Freshness.** The source has one update per second, received about 0.2 s after its event, so a mark is at most 250 ms old for only about 4 % of the time.
   With the default `quote_age_ms` of 250 the entry checks of Task 1.8 therefore refuse nearly every entry as `STALE_MARK`: in the one hour that could be
   tested, 0 of 59 candles had a fresh mark both at the decision and 210 ms later; with 1,250 ms 58 had, with 1,500 ms all. Margin checks are less affected,
-  because each new mark is checked when it arrives. The setting also applies to quotes. Changing it is a decision of the owner; this task changes nothing.
+  because each new mark is checked when it arrives. The setting also applies to quotes. This task changes nothing; for this reason Task 1.33A added `mark_age_ms`, a limit for marks only.
 - A gap says nothing about the prices in it. A breach that exists only inside a gap is not seen.
 - Coverage looks at event times only, so a late receipt is no gap. The count is right for the observed pattern, events 0 to 19 ms after each full second. With other shifts, for
   example an event just before a full second, a second of the clock can be without an update and without a gap, also at both ends of the range. An update that was received after the

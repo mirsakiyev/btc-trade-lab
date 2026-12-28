@@ -94,6 +94,11 @@ class Config:
     consecutive: bool = False
     reversals: bool = False
     partial_exits: bool = False
+    mark_age_ms: int | None = None
+
+    @property
+    def mark_limit_ms(self) -> int:
+        return self.quote_age_ms if self.mark_age_ms is None else self.mark_age_ms
 
     def __post_init__(self):
         require(type(self.liquidation) is bool, "expected boolean liquidation")
@@ -118,7 +123,7 @@ class Config:
                 require(self.quantity < Decimal(1).scaleb(34 + place),
                         "quantity too large for partial exits at this quantity_step")
         times = (self.processing_ms, self.order_delay_ms, self.entry_lifetime_ms,
-                 self.quote_age_ms, self.signal_deadline_ms)
+                 self.quote_age_ms, self.signal_deadline_ms, self.mark_limit_ms)
         millis(*times)
         require(min(times) >= 0, "negative duration")
         if self.pretrade is not None:

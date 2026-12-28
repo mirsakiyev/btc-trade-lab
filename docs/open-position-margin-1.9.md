@@ -45,7 +45,8 @@ the failed call changes nothing.
 2. Marks keep the rules of Task 1.8: the newest event time counts, and a gap clears them. A mark dated
    at or after the gap end is checked at once, also before the repair.
 3. A check uses the last mark that was current in the millisecond, also if a gap start in the same
-   millisecond has just cleared it. Its age must be 0 to `quote_age_ms`. Otherwise the check is
+   millisecond has just cleared it. Its age must be 0 to `quote_age_ms`, or since Task 1.33A
+   (`docs/mark-freshness-1.33a.md`) to `mark_age_ms` if that is set. Otherwise the check is
    recorded as `NO_MARK` or `STALE_MARK` and the run goes on. The next eligible mark covers all
    funding posted so far. A trade, quote or candle never replaces a mark, and a mark never triggers a
    stop or target.

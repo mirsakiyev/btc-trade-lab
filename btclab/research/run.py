@@ -481,7 +481,7 @@ class _State:
             marks = marks[-1:]
         mark = marks[-1]
         result = "STALE_MARK" if mark else "NO_MARK"
-        fresh = [m for m in marks if m and self.clock - m.event_time <= self.cfg.quote_age_ms]
+        fresh = [m for m in marks if m and self.clock - m.event_time <= self.cfg.mark_limit_ms]
         state = worst = None
         sizes = (whole, remaining) if remaining else (whole,)
         for size in sizes:
@@ -660,7 +660,7 @@ class _State:
         decision = sizing = None
         if mark is None:
             result = "NO_MARK"
-        elif self.clock - mark.event_time > c.quote_age_ms:
+        elif self.clock - mark.event_time > c.mark_limit_ms:
             result = "STALE_MARK"
         else:
             # Sizing counts the exit fee at the stop. A repair charges it at the rounded estimate.
