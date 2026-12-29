@@ -41,7 +41,8 @@ This does not waive the rules against incomplete decompression and wrong decoded
 6. **Refusal.** A file that breaks a rule, an error of PyArrow and a `MemoryError` while the content is decompressed or decoded raise `ResearchError` with the path. Nothing is returned, and no month
    file changes. In `import_days` and `load_marks`, a `MemoryError` outside of that, for example while a file is read from the disk or hashed, while records are built or while a month file is written, comes
    through unchanged, as before this task. Then nothing is returned either, and a month file is the old one or, if the error came after the exchange of the files, the complete new one. `read_trades`, called alone with
-   a path, also translates a `MemoryError` while it reads the file.
+   a path, also translates a `MemoryError` while it reads the file. Since Task 1.34A this no longer holds for `load_marks`: it raises `ResearchError` for a `MemoryError` also
+   while it reads or hashes a file or builds its records and its result.
 
 ## Required tests
 

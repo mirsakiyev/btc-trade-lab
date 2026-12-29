@@ -52,15 +52,16 @@ def _free_memory():
     # MEMORYSTATUSEX starts with two DWORDs (length and load), then seven DWORDLONGs.
     status = (ctypes.c_uint64 * 8)(64)
     if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-        return status[2]  # ullAvailPhys
+        return min(status[2], status[4])  # ullAvailPhys, ullAvailPageFile
 
 
 def _check_memory(path):
     try:
         free = _free_memory()
-    except (AttributeError, OSError):
+    except Exception:
         free = None
-    require(type(free) is int and free >= 2**31, f"{path}: less than 2 GiB free or memory unknown")
+    require(type(free) is int and free >= 2**31,
+            f"{path}: available physical memory or remaining commit capacity below 2 GiB or unknown")
 
 
 def _size(path, mib):

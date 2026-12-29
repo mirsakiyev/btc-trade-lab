@@ -172,8 +172,11 @@ python -m venv .venv-import
 - Every import and every loading reads all month files of the folder, about two seconds for each. A damaged one stops both. Files in different folders are
   not compared.
 - The exclusions above.
-- Settled funding is missing: no rate that the provider streams is confirmed as the settled one. The evidence is a later task (1.34A). There is no confirmed free live feed;
+- Settled funding is missing here. Task 1.34A (`docs/funding-evidence-1.34a.md`) compares rates of the mark price files with documented ones; the marks of the settlements are still missing. There is no confirmed free live feed;
   a delayed replay is an approved future task.
+- An extremely long invalid text value that is repeated in many rows of a small file is decoded for a whole batch before it is refused: 16 MB in Arrow for 512 rows of 32,000 characters, about 2 GiB for a full batch. Task 1.34A corrected this only for
+  mark files. No real file shows it. Also open, seen only in the code and not tested here: PyArrow commits memory by sizes that a file states about itself, and reading the metadata of its columns could end the whole process if the end of the file is damaged; the SHA-256 is not compared before decoding.
+  Since Task 1.34A the shared check of the memory also needs 2 GiB that Windows can still commit.
 - A9 stays INCOMPLETE for both strategies. Signals on these candles are no evidence of parity with TradingView.
 - If PyArrow finds a missing value in a row group, the message can name the last valid trade before the group instead of the faulty one. The file is refused.
 - The tests do not notice at least three wrong versions, found by the fifth review: the symbol checked only for market trades; falling execution times accepted after

@@ -52,8 +52,8 @@ The files are `RAW/binance_futures/YYYY-MM-DD/HH/BTCUSDT_mark_price.parquet`. Th
    an outer Zstandard layer (`docs/zstd-files-1.33b.md`); PyArrow then reads its decompressed content. Every other file must begin with `PAR1`. If
    `known` holds a SHA-256 for the hour, it must be equal. So a caller that keeps `sources` and passes it again notices a later change of a file.
 3. **Schema.** Exactly these eight columns with these names and types, in this order: `received_time` int64, `event_time` int64, `symbol` string, `mark_price`
-   string, `index_price` string, `estimated_settle_price` string, `funding_rate` string, `next_funding_time` int64. Only the first four are decoded, and none of
-   their values may be missing.
+   string, `index_price` string, `estimated_settle_price` string, `funding_rate` string, `next_funding_time` int64. `load_marks` decodes only the first four, and none of
+   their values may be missing. Since Task 1.34A a separate module reads the funding columns (`docs/funding-evidence-1.34a.md`).
 4. **Values.** The symbol is `BTCUSDT`. A price has at most 15 digits before the point and at most eight after it, no sign and no exponent, and is above zero.
    It is passed on as an exact decimal with the digits of the source.
 5. **Times.** The receipt is in nanoseconds, the event in milliseconds. An event before 2019-09-01 is refused, and so is one that is not earlier than its receipt.
@@ -68,8 +68,11 @@ The files are `RAW/binance_futures/YYYY-MM-DD/HH/BTCUSDT_mark_price.parquet`. Th
    the range counts as if an update had come one second earlier, and the end as if one came then. Updates older than that imagined first one are returned but not used for the gaps, and no gap begins before the range.
 8. **Meaning of a gap.** A gap is observed, and `missing` is an estimate from the expected rate. The source has no sequence numbers, so it can neither prove that
    a record was lost nor that none was. Empty `gaps` mean only that no gap was observed.
-9. **Memory.** Batches of 65,536 rows. The free memory is checked before each file, after it was read, and before each batch. Below 2 GiB, or if the amount
-   is unknown, the call stops.
+9. **Memory.** Batches of 65,536 rows. Since Task 1.34A the text columns that are read are first looked through, each one on its own and 256 rows at a time, in a way of PyArrow that keeps every different text only once. Rows are decoded one by one
+   instead, and not as before, only for three recognized reasons: a text in one of these columns has more than 64 bytes, which no valid value has; a row group has more than 65,536 different texts in a column (with PLAIN encoding PyArrow counts across row groups, so some large valid files take longer; accepted with Task 1.34A); PyArrow does not support this step for the encoding of the text (DELTA). An unrelated exception that the caller is handling at the same time has no influence. Every other error in this step refuses the file, whatever its type or
+   text, because it could be a failure of the memory or damage; some artificial forms of errors are an accepted exception (Task 1.34A, second limited review). So a long text that a dictionary holds once is never expanded for many rows. It is refused as an invalid value if a row uses it.
+   Free memory is checked before each file, after it was read, during its decompression, after every 4,096 batches of the first step (at most about a million texts), and before each batch: at least 2 GiB of physical memory and, since Task 1.34A, at least 2 GiB of the memory that Windows can still commit. If one of the two is lower or unknown, if the measurement fails, or if Python or PyArrow runs out of memory,
+   the call stops.
 10. **Private folders.** The raw folder must lie outside the repository.
 
 ## Use in the replay
@@ -133,4 +136,8 @@ index columns.
   before a batch ignored. The other eight: symbols in lower case accepted; the type of `index_price` not checked; every event before the range ignored for the first gap; no memory
   check after a short last batch; a repeated event older than the hour before not recognized; repeats of different events counted too low; the symbol checked only for
   repeated events; `known` checked only for the first and the last hour.
+- Until Task 1.34A a small file with an extremely long invalid text value in many rows could use several GiB of memory before it was refused. Rule 9 prevents this for dictionaries as long as its first step is complete. A page with PLAIN encoding holds the text for every row itself, and PyArrow decompresses it as a whole. PyArrow also commits memory by the sizes that a file states about its pages and dictionaries, damaged or real, before it can refuse the file: up to 2 GiB for one page by calculation, more for a dictionary. In small measurements hardly any of it became physical
+  memory. PyArrow offers no limit for it in Python. This was so before Task 1.34A. The owner accepted it on 2026-12-28 under a policy that reduces the risk and guarantees nothing: original files of the provider are trusted when they are first used, their SHA-256 is recorded and passed as `known`, which is
+  checked before decoding, and both kinds of memory are checked.
+- Decoding row by row, which no known file needs, takes about 0.05 to 0.1 ms for each row. DELTA encodings are recognized by the exact report of PyArrow 27.0.0; if another version reports them differently, such files are refused.
 - A9 stays INCOMPLETE for both strategies.
