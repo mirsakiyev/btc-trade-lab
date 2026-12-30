@@ -1,7 +1,7 @@
 # Task 1.34A — Evidence for historical settled funding
 
-Status: accepted by the owner by exception on 2026-12-29, including the four findings of the last review, the documented limitations and the uncovered test variants. All seven independent reviews ended with FAIL, five of the complete result and two limited ones; there is no independent PASS. Not
-published yet. The exception does not waive genuine corruption of data, wrong financial results or the safeguards of the memory. The external evidence stays INCOMPLETE.
+Status: accepted by the owner by exception on 2026-12-29, including the four findings of the last review, the documented limitations and the uncovered test variants. All seven independent reviews ended with FAIL, five of the complete result and two limited ones; there is no independent PASS. Published
+on `main` as `0a5cff07eba5a73bc26d15d19bc2559c158f19a8` on the same day with one normal fast-forward push, whose authorization has expired. The exception does not waive genuine corruption of data, wrong financial results or the safeguards of the memory. The external evidence stays INCOMPLETE.
 Project-authored specification; the permanent tests use synthetic values only.
 
 ## Purpose

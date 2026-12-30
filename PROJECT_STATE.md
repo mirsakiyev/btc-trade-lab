@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2026-12-29 (task 1.34A accepted by exception)_
+_Last updated: 2026-12-30 (task 1.34A published, task 1.35 closed as not accepted, task 1.35A accepted and committed locally)_
 
 ## Completed
 
@@ -642,7 +642,7 @@ _Last updated: 2026-12-29 (task 1.34A accepted by exception)_
   preflight confirmed on the same day that both settings are in force and that the Bash and PowerShell tools accept 3900000 ms and offer no background option. A command that really runs that long has not been tested, and the separate
   `Monitor` tool is still offered; it must not be used.
 - Task 1.34A: evidence for historical settled funding (`btclab/funding_evidence.py`, tests in `tests/test_funding_evidence.py`). The spec, results, history and limits are in `docs/funding-evidence-1.34a.md`. **Accepted by the owner by exception on
-  2026-12-29. All seven independent reviews ended with FAIL, five complete and two limited; there is no independent PASS.** Committed locally, not published.
+  2026-12-29. All seven independent reviews ended with FAIL, five complete and two limited; there is no independent PASS.** Published on `main` as `0a5cff07eba5a73bc26d15d19bc2559c158f19a8` on the same day with one normal fast-forward push.
   - One run reads the given hours of mark files of CryptoHFTData in order. The first funding rate after a roll of the next funding time is an unconfirmed candidate, unless an update seems to be missing there by an estimate. The run compares the candidates with documented records and judges time,
     rate, interval and mark of each settlement separately: confirmed, documented, candidate, missing or conflict. No payments, no stored data, no change of the engine.
   - The preserved reference of November 2026 is accepted only by a fingerprint of its independently verified checksum.
@@ -657,12 +657,34 @@ _Last updated: 2026-12-29 (task 1.34A accepted by exception)_
   - Real evidence, November 2026, INCOMPLETE: 90 settlements in the reference, 16 visible rolls, all 16 rates equal, no difference, 74 rates not confirmed, two intervals observed and equal, no mark of a settlement, none sufficient for a payment. 40 hourly files behind
     the comparisons were copied from a temporary folder to the private one, with equal sizes and SHA-256.
   - All 961 supported tests pass, 66 of them new. The engine version is unchanged. All 233,383 rows of the 65 real files are decoded, equal in number and content to a separate reading.
+- Task 1.35: adapter for public market data of KuCoin, XBTUSDTM perpetual (`btclab/kucoin_feed.py`, tests in `tests/test_kucoin_feed.py`, packages in `requirements-feed.txt`). **Closed by the owner on 2026-12-29 as not accepted, after three FAIL reviews.** All files named here, also its spec `docs/kucoin-feed-1.35.md`, exist only as uncommitted local work with local copies of both reviewed states. There is no fourth correction. The owner chose approach C instead, capture first and then replay: tasks 1.35A (offline) and 1.35B (capture, not started).
+  - One explicit call observes the market for a limited time in the foreground and hands over the existing records: quotes and trades by WebSocket, marks and closed minutes by REST, gaps and their repair. Exact decimals, BTC instead of contracts, separate times of event and receipt. Nothing is stored, and no engine code, default or
+    importer changed. aiohttp 3.14.5 does the networking, only for this module and only in the environment `.venv-feed`.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first of the two allowed corrections came before the first review. First fresh Critical inspect review: implementation and required tests FAIL (ten blocking, two important, two minor findings), documents FAIL (six material, three minor), external evidence
+    INCOMPLETE. The second correction followed. Second fresh review, of the complete result: FAIL (nine blocking, two important), documents FAIL (five material, four minor), external evidence INCOMPLETE. A copy of that state is in `.orchestration/runs/paused-1.35`.
+  - The owner then approved aiohttp and authorized a third correction with a third fresh review, as an exception only for this task. The correction replaced the hand-written networking. Third fresh review, of the complete result: FAIL (ten blocking, one important), documents FAIL (five material, four minor), external evidence INCOMPLETE. Main causes: times are taken when a message is processed, not when it arrives, so a consumer that needs 2 ms can cause a wrong fill; aiohttp accepts
+    or hides some invalid, compressed or cut answers; a refusal takes effect only with the complete head. The findings are listed in the spec. A copy of the reviewed state is in `.orchestration/runs/paused-1.35-review3`.
+  - All 1,045 supported tests pass, 84 of them new, and did not notice these findings. The engine version is unchanged.
+  - External evidence, INCOMPLETE: the adapter was never connected to KuCoin. The owner reports earlier successful connections. KuCoin's terms name Ontario as a restricted location and forbid systematic collection of prices without permission, so the permission stays an open question of its own, as does readiness for production. The samples of historical mark prices are INCOMPLETE too.
+  - Documented, not tried: the interface `/api/ua/v2/market/kline` with `klineType=MARK_PRICE` offers minutes of mark prices, 200 per request. For futures the page names 2025-01-01 as the earliest date, without saying whether this holds for marks. They are no evidence for the mark of a settlement.
+- Task 1.35A: offline conversion of supplied KuCoin observations (XBTUSDTM) and their deterministic replay (`btclab/kucoin_replay.py`, tests in `tests/test_kucoin_replay.py`). The spec, results and limits are in `docs/kucoin-replay-1.35a.md`. **Accepted on 2026-12-30: the fifth independent review ended with PASS for implementation, required tests and documents, after four FAIL reviews.** Committed locally, not published.
+  - Trades, books, marks, closed minutes, one loss and its repair become the existing records, with event, receipt and availability apart, and run through the existing simulations of SuperTrend and Hull Suite. No network, clock, funding or new dependency, and no storage apart from the existing run journals that `start` and `resume` write; no change of the engine. An unrepaired loss ends the replay there, and an open position stays `UNRESOLVED`.
+  - Codex implemented it at Critical (gpt-6.3-astra/xhigh, confirmed). The first of the two allowed corrections came before the first review: an ordinary unrepaired loss was refused, and so was history loaded newest first.
+  - First fresh Critical inspect review: implementation and required tests FAIL (three blocking findings), documents FAIL (three material, two minor). Partly late older history let a later repair take back an entry before the loss; the way through a journal skipped the check of late history; the end of a loss could be dated before the loss. The second correction, the last one allowed, resolved them.
+  - Final fresh Critical inspect review, of the complete result: implementation and required tests FAIL (two blocking findings), documents FAIL (two material, two minor). Open at that time: if the end of a loss becomes usable later than the data is complete again, a minute lost in part counts as lost completely, so an exit can be estimated or a mark ignored; and the existing functions accept converted data with other settings than `replay` allows. The orchestrator reproduced both.
+  - The owner then authorized a third correction, limited to these two findings and the documents, with a third fresh review, as an exception only for this task. Repairs are now refused if a late known end could change which minutes, quotes or marks count, and two small functions start and resume stored runs with the same checks as `replay`.
+  - Third fresh Critical inspect review, of the complete result: implementation and required tests FAIL (one blocking finding), documents FAIL (one material, two minor). All earlier findings are resolved. Open at that time: if the end of a loss became known at the same time as the loss or before it, the call is refused also without a repair, instead of keeping an open position as `UNRESOLVED`. No wrong result was found. The orchestrator reproduced it. A local copy of the reviewed state exists.
+  - The owner then authorized a fourth correction, limited to this finding, its tests and the documents, with a fourth fresh review, as an exception only for this task. When the end of a loss became known now matters only for a repair, and `omitted` always lists the end of an unrepaired loss.
+  - Fourth fresh Critical inspect review, of the complete result: implementation and required tests FAIL (one blocking finding), documents FAIL (one material, one minor). All earlier findings are resolved. Open at that time: a candle whose whole quantity is already used up by the supplied trades may still show a high or low that none of them reached, and in a repaired minute this can give an estimated exit; the text describes a loss noticed exactly on the border of a minute, and missing minutes at the end of the data, too simply. The orchestrator reproduced all of it. A local copy of the reviewed state exists.
+  - The owner then authorized a fifth correction, limited to this finding, its tests and the documents, with a fifth fresh review, as an exception only for this task, and fixed the boundary of the check. A candle is now refused if the contracts left after the supplied trades of its minute are fewer than its different prices that none of them reached.
+  - Fifth fresh Critical inspect review, of the complete result: implementation and required tests PASS, documents PASS, no findings, no market evidence claimed. All earlier findings are resolved. One more gap of the tests is named in the spec, six in all.
+  - All 1,005 supported tests pass on a clean copy without the files of Task 1.35, 44 of them new. The engine version is unchanged.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None in work. Task 1.34A is committed locally and waits for the publication authorization of the owner. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new
+None in work. Task 1.35A (offline KuCoin replay) is accepted, committed locally and not published. Task 1.35 (live KuCoin adapter) is closed as not accepted; do not correct, use or commit its uncommitted files. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new
 decision.
 
 ## Decisions
@@ -672,9 +694,9 @@ decision.
 - All output to the user and all project artifacts in English (input may be
   Russian/English/mixed).
 - Automatic local commits after each reviewed unit of work. Push authorization
-  has been granted per task only (0.1, then 1.1 to 1.30 and 1.32 to 1.33B; not 1.31) as a fast-forward to
-  `origin/main`. The 1.33B authorization covered one push, was used on 2026-12-28 for `625f57b` and
-  has expired, like the earlier ones and the one for the maintenance commit `cb37c71`; every future push needs new authorization. Task 1.34A is accepted and committed locally; its publication needs its own authorization.
+  has been granted per task only (0.1, then 1.1 to 1.30 and 1.32 to 1.34A; not 1.31) as a fast-forward to
+  `origin/main`. The 1.34A authorization covered one push, was used on 2026-12-29 for `0a5cff0` and
+  has expired, like the earlier ones and the one for the maintenance commit `cb37c71`; every future push needs new authorization.
 - Claude picks a Codex tier before every run (tier + reason in the brief);
   access mode (`inspect`/`implement`) is chosen independently. Critical
   application changes also get a fresh Critical inspect review.
@@ -985,6 +1007,8 @@ decision.
   After the third one: PyArrow is the trusted Zstandard decoder within the import, and an own check of every internal rule of the format is excluded, as for Parquet. Complete decompression, right results, memory limits and
   all checks of sources and market data are not waived.
 - Corrections of task 1.33B: a third correction and a third review, authorized by the owner on 2026-12-28 as an exception only for this task. The normal limit of two corrections stays.
+- Corrections of task 1.35: a third correction with a third review, authorized by the owner on 2026-12-29 as an exception only for this task, without acceptance by exception. The normal limit of two corrections stays.
+- Corrections of task 1.35A: a third correction with a third review, limited to two findings and the documents, authorized by the owner on 2026-12-29, and a fourth and a fifth correction, each with a fresh review and limited to one finding and the documents, on 2026-12-30, all as exceptions only for this task, without acceptance by exception. The normal limit of two corrections stays.
 - Corrections of task 1.34A: a third correction with a third review, one redesign with a fourth review, one correction with a fifth review, one targeted correction with one limited review, and the fail-closed correction in two runs with a second limited review, all authorized by the owner on 2026-12-28 and 2026-12-29 as exceptions only for this task. The normal limit of two corrections stays. Tardis and Torch-Trade remain unapproved sources.
 - Delegation, confirmed by the owner on 2026-12-28 after an audit of task 1.34A: Claude owns requirements, architecture, scope, acceptance and Git; Codex owns detailed design, algorithms, application code and tests and may challenge assumptions. Every brief holds the complete permanent safeguards, also for resumed sessions; every Codex run is
   announced and reported with its settings and duration; no run beyond the authorized number.
@@ -1012,7 +1036,14 @@ decision.
   - an unseen update in a left-out hour, the one before the run included, lies before the start of the next given hour. So it takes the rate only from a settlement before that start whose last naming update lies before it too; an interval needs all updates between both rolls;
   - mark files with a text above 64 bytes in a column that is read, with more than 65,536 different texts there in a row group, or with DELTA encodings of text, are decoded row by row;
   - a settlement is sufficient for a payment only with a rate that is both documented and observed, with a documented mark and without a conflict of the interval.
-- Not approved by the 0.1 or 1.1 to 1.34A authorizations: changes to the PRD's funding
+- KuCoin adapter (1.35), required by the owner: XBTUSDTM only, trades and the top-five book by WebSocket, marks by REST polling, closed one-minute trade candles as the only candles; `quote_age_ms=250`, `mark_age_ms=1500`, a deadline of 5,000 ms, chosen explicitly without a change of defaults; bounded
+  reconnects, explicit gaps, nothing fabricated; network only on an explicit call; no credentials, storage, funding, orders or new dependencies except aiohttp, which was approved for the third correction, with its required packages, pinned and isolated. KuCoin and Binance records are never mixed. Technical availability and permission to use are separate questions, and no restriction is bypassed.
+- KuCoin adapter (1.35), chosen in the specification: a poll for marks at most every 250 ms, each request with a connection of its own; silence of 3 s counts as a loss; five reconnects with waits of 1 to 16 s; one gap for each session, because the engine supports one for each run; a minute is final only with a later one in the same answer and in agreement with the received trades;
+  a contradiction with remembered evidence, a jump of the clock, an HTTP answer whose status is unknown and other rare cases end the session with an open gap; no repair if the last accepted book or trade, less one second, lies in an earlier minute than the detection of the loss, or if, when the repair is due, a minute of the session that has already ended is missing; `pretrade` is required; both sides of a book are always handed over; `observe` refuses another version of aiohttp.
+- KuCoin replay (1.35A), required by the owner: a separate task with two corrections, exclusively offline; exact quantities; event, receipt and availability apart and never replaced; the same result however fast the replay runs; books applied at once and no withdrawn quote used again; 250, 1,500, 5,000, 10 and 200 ms without a change of defaults; the existing
+  replay and strategies; after an unrepaired loss no progress, no entry, no invented exit or funding, and an open position stays unresolved; a candle is compared with its supplied trades by range, quantity and price coverage, without the order of the trades, a reconstruction of their path or a proof for every sequence.
+- KuCoin replay (1.35A), chosen in the specification: typed observations instead of raw messages; one invalid observation refuses the whole call; a repair only for a loss noticed in the minute up to which the data is complete, and only if its end became known after the loss and a late known end cannot change which minutes, quotes or marks count; `replay`, `start` and `resume` check the settings, the existing functions do not; the run is concluded at an unrepaired loss; a refusal if older history that arrives late would take back a SuperTrend signal that was usable in time.
+- Not approved by the 0.1 or 1.1 to 1.35A authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
   later milestone.
 
@@ -1106,12 +1137,14 @@ unconfirmed until first use.
 - Indicators, details in `docs/indicators-1.20.md` under Limits: ATR can depend on where the batch begins, an unrepaired gap gives no result, and
   agreement with Pine is unproven.
 - Market data, details in `docs/trade-import-1.32.md` under Limits: no approved source gives the marks of settlements, streamed funding rates are only candidates (task 1.34A), and
-  no free live feed is confirmed that meets the five-second rule. Days with gaps in the source cannot be imported.
+  no free live feed is confirmed that meets the five-second rule: the KuCoin adapter (task 1.35) was not tried with KuCoin. Days with gaps in the source cannot be imported.
 - Mark prices, details in `docs/mark-import-1.33.md` under Limits: a limit of 250 ms for marks, in force as long as neither `mark_age_ms` (1.33A) nor
   `quote_age_ms` is changed, refuses nearly every entry of the tested hour with real marks, a breach that
   exists only inside a gap is not seen, and a caller must keep the checksums itself to notice changed files.
 - Funding evidence, details in `docs/funding-evidence-1.34a.md` under Limits: 74 of 90 settlements of November have no observed rate after the roll, no mark of a settlement comes from an approved source, and that the first rate after the roll is the settled one
   is an observation, not a documented rule.
+- KuCoin adapter (1.35, not accepted, local only): nothing is confirmed with KuCoin itself, trades that it does not send cannot be noticed, a session supports one gap, a loss is not repaired if the last evidence, less one second, lies in an earlier minute than its detection or if, when the repair is due, a minute of the session that has already ended is missing, marks are too old for a part of the time if the round trip is clearly above 100 ms, and no history before the start is loaded.
+- KuCoin replay, details in `docs/kucoin-replay-1.35a.md` under Limits: supplied times and statements about a loss are trusted, nothing was compared with KuCoin, funding is not covered, one loss for each replay, no repair if the end of the loss became known too late or not after the loss itself, and a minute that nobody supplied is refused between two supplied ones, with an unrepaired loss only between two that were usable before the loss, and at the end of the data only if a repair needs it; a wrong candle that passes the approved checks is used.
 - Import of trades (1.32), found with task 1.34A and not corrected there: a small file with an extremely long invalid text value in many rows can use about 2 GiB in Arrow before it is refused; seen only in the code: memory committed by declared sizes, a possible end of the process by a damaged file end, no comparison
   of the SHA-256 before decoding. No real file shows it. Open.
 - Files with an outer Zstandard layer, details in `docs/zstd-files-1.33b.md` under Limits: the same hour in the other form counts as another source and conflicts with a recorded
@@ -1131,14 +1164,14 @@ unconfirmed until first use.
 
 ## Next step
 
-Owner: authorize the publication of task 1.34A (one normal fast-forward push), or not. Also decide about the open problems of the trade import, and which source may give the marks of settlements, before task 1.34B (payments).
+The owner decides whether task 1.35A is published (one normal fast-forward push). Then the owner decides about task 1.35B (capture): whether KuCoin may be used live, given its terms, and how far the requirement about invalid HTTP answers reaches, that is, whether the parser of aiohttp is trusted as PyArrow is. Also open: the problems of the trade import, and which source may give the marks of settlements, before task 1.34B (payments, paused).
 Open decisions: a free CandleFeed account, the time
 of the approved delayed replay, and a verification of A9 without cost. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,
 30 for task 1.15, 57 for task 1.16, 22 for task 1.17, five for task 1.18, 34 for task 1.19, 59 for task 1.20,
 47 for task 1.21, 64 for task 1.22, at least
 33 for task 1.23, at least 14 for task 1.24, at least 28 for task 1.25, at least 28 for task 1.26, at least 25 for task 1.27,
-at least 30 for task 1.28, at least 13 for task 1.29, at least 14 for task 1.30, at least three for task 1.32, at least 20 for task 1.33, at least eleven for task 1.33A, at least seven for task 1.33B, at least nine for task 1.34A); the owner has deferred those of task 1.16.
+at least 30 for task 1.28, at least 13 for task 1.29, at least 14 for task 1.30, at least three for task 1.32, at least 20 for task 1.33, at least eleven for task 1.33A, at least seven for task 1.33B, at least nine for task 1.34A, at least six for task 1.35A); the owner has deferred those of task 1.16.
 Task 1.18 has added tests for four of those of task 1.17. Then choose the next task.
 Open candidates: the rest of A8 and A11, quantity and lot rules for sub-minimum residuals, and the accepted trace limitations
 of 1.3.
