@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — handoff
 
-_Last updated: 2027-01-02 (tasks 1.36 and 1.36A published; synthetic stage of task 1.37, reusable screening base and UT Bot, accepted by the owner by exception after five FAIL reviews, A7 an accepted limitation, committed locally, not published)_
+_Last updated: 2027-01-02 (tasks 1.36 and 1.36A published; synthetic stage of task 1.37, reusable screening base and UT Bot, accepted by the owner by exception after five FAIL reviews, A7 an accepted limitation; its verification with real data passed and accepted; committed locally, not published)_
 
 ## Completed
 
@@ -9,8 +9,9 @@ _Last updated: 2027-01-02 (tasks 1.36 and 1.36A published; synthetic stage of ta
   (implemented by Codex, reviewed by Claude).
 - Per-run Codex model routing (commit `3868dbd`): `-Tier
   Light|Standard|Deep|Critical` plus explicit `-FallbackStep`/`-FallbackReason`.
-- The owner supplied PRD v0.2 privately (it is kept outside this public
-  repository). Claude's read-only design review was completed on 2026-12-20.
+- The owner supplied the PRD privately (it is kept outside this public
+  repository). Claude's read-only design review of v0.2 was completed on
+  2026-12-20. The current version is v0.3 of 2026-12-22, which replaces v0.2.
 - Task 0.1 (commit `a43c2df`): project scope recorded; task 1.1 specification
   added at `docs/ledger-a1.md`.
 - Task 1.1 (commit `32ef0b3`): in-memory ledger kernel (`btclab/ledger/`, tests in
@@ -732,16 +733,19 @@ _Last updated: 2027-01-02 (tasks 1.36 and 1.36A published; synthetic stage of ta
   - Final exceptional correction on 2027-01-02, limited by the owner to A6, B4 and the remaining findings on the document of 1.37: a build runs only in the root of the repository and holds this folder as its working directory, so Windows refuses to move it or a folder above it until the build ends. The document now names the supported environment.
   - Fifth fresh review, of the complete result: implementation and required tests FAIL (one blocking finding), documents FAIL (one material, one inherited minor), external evidence PASS, again no error in any calculation; A6 and B5 are resolved as far as demonstrated, and what remained of B4 is B6. Open at that time: if the build is started through a junction that another program redirects twice while Python starts, it can take a folder inside the repository for the repository and write the store into the real one (A7, reproduced by the orchestrator with real junctions and set moments; no effect after a start by the real path); the documents promise more than that (B6). No further correction is authorized.
   - **Acceptance by exception** by the owner on 2027-01-02, for the synthetic stage only; the five FAIL verdicts stand as given. A7 stays unresolved, outside the supported operation. B6 was corrected only in the documents, without another review, as the owner decided. The build is not unconditionally protected against a program that deliberately interferes with it or with the file system. Code and tests are byte-identical to the version of the fifth review. The spec lists the state of every finding.
-  - Procedural note: six messages of this task held two calls each instead of one, two of them during the acceptance, in one case two comparisons that may have overlapped, and by a rough count 74 of 198 shell calls before the acceptance chained several commands. Details are in the spec.
+  - Procedural note: six messages of this task held two calls each instead of one, two of them during the acceptance, in one case two comparisons that may have overlapped, and by a rough count 74 of 198 shell calls before the acceptance chained several commands. Later one memory reading used a pipe, and a seventh message held two light reads. The script that compares the reports was corrected once, for the line ends of the saved reference, and only the comparison was repeated. Details are in the spec.
   - All 1,185 supported tests pass on a clean copy, 76 of them new.
   - Found on the way: in one single process seven checks in the accepted tests of the Tasks 1.36 and 1.36A fail if the journal tests of Task 1.4 ran before them. This is so with the committed files alone. The suite therefore runs in separate processes, one after the other.
-  - No real data was used. The comparison with the accepted report of October and November 2026 needs a separate authorization.
+  - Verification with real data, authorized separately and run once on 2027-01-02 with the code of `dbdbdd5`: **passed**. One private store of October and November 2026 (87,840 minutes, 11.7 MB, built in 1,004.7 s) reproduces all 89 lines of the accepted data quality block, SuperTrend and Hull Suite exactly. All 1,466 files agreed with their digests before and after. The report from the store takes 4.3 s and needs neither the trade files nor PyArrow.
+  - UT Bot, before fees, approximate: 2,449 pairs, mean -0.0145 %, median -0.0658 %, 33.85 % above zero; both months are negative. Figures and limits are in the spec.
+  - Single candles were compared with the strict importer only for the six days of [2026-10-28, 2026-11-03), all equal. Outside them the equality rests on the equal report.
+  - The owner accepted the verification with real data on 2027-01-02 within its research-only scope. The synthetic implementation stays accepted by exception; the five FAIL verdicts, A7 and the gaps of the tests are unchanged.
 - An earlier experimental replay (`btclab/replay/`) exists only as unpublished
   local work with known failing tests. It is on hold and nothing depends on it.
 
 ## Current task
 
-None. The synthetic stage of Task 1.37 is accepted by the owner by exception (2027-01-02), committed locally and not published; nothing runs. No further correction or review, no real data, no push and no Task 1.38 without a separate authorization of the owner.
+None. The synthetic stage of Task 1.37 is accepted by the owner by exception (2027-01-02), committed locally and not published; its verification with real data passed on the same day and is accepted within its research-only scope; nothing runs. No further correction or review, no further run with real data, no push and no Task 1.38 without a separate authorization of the owner.
 Tasks 1.36 and 1.36A are accepted and published. The strict screening of October and November 2026 remains blocked.
 
 Task 1.35C (simplified bounded KuCoin capture) is officially paused, unaccepted and unpublished; do not correct or commit its files without a new decision. Task 1.35B (bounded KuCoin capture against a simulated exchange): the owner approved an acceptance matrix, now in its specification. It is paused as not accepted after its fourth review; do not correct or commit its files without a new decision. Task 1.34B is paused too. Task 1.35A (offline KuCoin replay) is accepted and published. Task 1.35 (live KuCoin adapter) is closed as not accepted; do not correct, use or commit its uncommitted files. Task 1.31 is paused by the owner. Do not correct or commit the comparison without a new
@@ -1115,7 +1119,7 @@ decision.
   defaults only, its line never a protective stop. At most two substantive corrections, each with a fresh review. Synthetic data only; the later comparison with real data must reproduce the accepted report of Task 1.36A exactly.
 - Screening base (1.37), chosen in the specification: the SHA-256 of the store is an argument when reading, because a digest inside the file cannot show a change made together with it; one store for each period, without joining; the result of Pine's crossing if the earlier close was equal to its line is an unverified assumption and matters only after candles with one single price.
 - Screening base (1.37), operating rules required by the owner on 2027-01-02 for every build of a store from real data: Windows only; a start in the actual, verified root of the repository by its real path, never through a junction or a symbolic link; STORE always an absolute path inside the approved private data directory, never a relative one; all of this verified before each build, and no build if it cannot be established. These are duties of the operator. The build itself enforces only Windows, a working directory equal to the root that it calculated, and a STORE outside that root.
-- Not authorized with 1.37: publication, real data, a store from it, further corrections, Task 1.38. On 2027-01-02 the owner authorized exactly one local commit of Task 1.37 with this file, without a push.
+- Not authorized with 1.37: publication, real data, a store from it, further corrections, Task 1.38. On 2027-01-02 the owner authorized exactly one local commit of Task 1.37 with this file, without a push (`dbdbdd5`); then, separately, one store and one report from the real files of October and November 2026; then one local commit of documents only, with the results and the waiting records, also without a push. All three are used.
 - Later strategies, decided by the owner on 2027-01-01: CryptoHFTData stays the preferred historical source, and no download is authorized. June to September 2026 is provisionally reserved for an evaluation out of sample and is not inspected or evaluated without a separate authorization. Whether strategies may use incomplete volume is a separate decision. The rest of the roadmap is provisional.
 - Not approved by the 0.1 or 1.1 to 1.37 authorizations: changes to the PRD's funding
   budget, source priority, re-entry policy beyond tasks 1.13 and 1.14, unresolved-trade handling, or any
@@ -1242,7 +1246,7 @@ unconfirmed until first use.
 
 ## Next step
 
-The owner decides, each separately, about the publication of the local commit of Task 1.37 (one normal fast-forward push) and about its verification with real data: one store and one report from the files of October and November 2026, under the operating rules, which must reproduce the accepted report of Task 1.36A exactly. Nothing further of 1.36A is authorized, and Task 1.38 is not. Later the owner decides whether KuCoin may be used live, given its terms, before any task for real connectivity, and whether a later task makes the replay of long captures faster. Also open: the problems of the trade import, and which source may give the marks of settlements, before task 1.34B (payments, paused).
+The verification of Task 1.37 with real data has passed and is accepted. The owner decides, each separately, about the publication of the two local commits of Task 1.37, `dbdbdd5` and the one with its records (one normal fast-forward push), and about the next task. Nothing further of 1.36A is authorized, and Task 1.38 is not. Later the owner decides whether KuCoin may be used live, given its terms, before any task for real connectivity, and whether a later task makes the replay of long captures faster. Also open: the problems of the trade import, and which source may give the marks of settlements, before task 1.34B (payments, paused).
 Open decisions: a free CandleFeed account, the time
 of the approved delayed replay, and a verification of A9 without cost. Also decide whether a later task adds tests for the
 known gaps (seven for task 1.9, 43 for task 1.10, six for task 1.11, 14 for task 1.12, 27 for task 1.13, 47 for task 1.14,

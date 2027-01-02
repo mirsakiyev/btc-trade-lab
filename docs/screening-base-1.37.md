@@ -1,6 +1,6 @@
 # Task 1.37 — Reusable screening base and strategy #04, UT Bot
 
-Status: specification fixed on 2027-01-01 before coding, within the scope that the owner approved on the same day; implemented with synthetic data. **The synthetic stage was accepted by the owner by exception on 2027-01-02. All five independent reviews ended with FAIL; there is no independent PASS.** Both permitted corrections and both exceptional ones are used. A7 stays unresolved, as an accepted limitation outside the supported operation (see Operating rules, History and Limits). Committed locally on 2027-01-02, not published. No real data was used; a build with real data needs a separate authorization. Project-authored specification; the permanent tests use synthetic values only.
+Status: specification fixed on 2027-01-01 before coding, within the scope that the owner approved on the same day; implemented with synthetic data. **The synthetic stage was accepted by the owner by exception on 2027-01-02. All five independent reviews ended with FAIL; there is no independent PASS.** Both permitted corrections and both exceptional ones are used. A7 stays unresolved, as an accepted limitation outside the supported operation (see Operating rules, History and Limits). Committed locally on 2027-01-02, not published. The verification with real data, authorized separately, was run once on the same day and **passed** (see Real-data verification). The owner accepted it on 2027-01-02 within its research-only scope; this is no independent PASS of the implementation either. Every further build needs a new authorization. Project-authored specification; the permanent tests use synthetic values only.
 
 ## Purpose
 
@@ -229,6 +229,8 @@ Process deviations of the orchestrator, counted afterwards in the log of the ses
 
 - Six messages of this task held two calls each: two light reads at its start; two edits of a local check script; a check of digests and the reading of a brief; two comparisons with the independent model, which may have overlapped; and twice during the acceptance, after the owner had repeated the rule, two reads of text files, and a summary of the changes with a text search. None of them held a Codex run or a part of the test suite. Only the third and the fourth had been reported to the owner before the acceptance.
 - By a rough automatic count, 74 of 198 shell calls before the acceptance chained several commands.
+- After the acceptance by exception, which the two points above do not count: one memory reading before the commit that passed its result through a pipe to a formatting command, so two commands in one call; and one message with two light reads at the start of the verification with real data, the seventh of its kind.
+- Not a deviation from the rule, but recorded with it: the first run of the script that compares the report from the store with the accepted one stopped without comparing anything. It looked for blank lines with LF only, and the saved reference has CR LF. The orchestrator corrected the reading of the line ends, no rule of the comparison, and repeated only the comparison. The build and the report each ran once.
 
 ## Limits
 
@@ -246,6 +248,27 @@ Process deviations of the orchestrator, counted afterwards in the log of the ses
 - No signal of UT Bot was compared with TradingView.
 - The source of UT Bot names no licence. The module carries the notice of the Mozilla Public License 2.0, which TradingView's terms make the default for open-source scripts without another licence. The owner confirmed this on 2027-01-01, with these names: QuantNomad for the strategy, Yo_adriiiiaan for the original UT Bot indicator, HPotter for the original idea. The source itself names only HPotter.
 
-## Later verification with real data
+## Real-data verification
 
-Not part of this stage and not authorized: one store for October and November 2026 from the approved files, built under the operating rules, and one report from it. It must reproduce the data quality block and the sections of SuperTrend (499 pairs) and Hull Suite (8 pairs) of the accepted report of Task 1.36A exactly. Every difference is a failure.
+Authorized separately by the owner and run once on 2027-01-02, with the unchanged code of `dbdbdd5`: one store for [2026-10-01, 2026-12-01) and one report from it. It had to reproduce the data quality block and the sections of SuperTrend and Hull Suite of the accepted report of Task 1.36A exactly. **Passed.**
+
+- **Operating rules:** all established before the build and again immediately before its start.
+- **Input:** the 1,466 hour files that RECORD of Task 1.36A names, equal to their digests before and after the build. The store names the same digests in the same order.
+- **Build:** once, exit code 0, 1,004.7 s. The store has 11.7 MB. The process used at most 143 MiB. Sampled every half second, at least 3,920 MiB of physical memory and 4,198 MiB that Windows could still commit were free.
+- **Content:** 87,840 minutes: 87,754 `observed`, 79 `incomplete`, none `empty`, 7 `unverified`. 70 discontinuities with 383,557 absent numbers, the timestamp exception once, and the price exception with 44 trades in three hour files and 10 minutes; none of these prices is the open, high, low or close of a minute.
+- **Reproduction:** all 89 lines of the three blocks are equal to the accepted report, for the whole period and for both months.
+- **Candles:** on [2026-10-28, 2026-11-03) all 8,640 minutes and all candles of the five timeframes are equal to those of the strict importer in every field. This period has no discontinuity. Outside it single candles were not compared, because that needs another pass over the trade files; there the equality rests on the equal report.
+- **Speed:** the report from the store took 4.3 s, that of Task 1.36A from the trade files 17 min 19 s. It ran in a Python without PyArrow and read 13.6 MB in all, hardly more than the store.
+- **Method:** a local tool of the orchestrator, not part of the repository and tried with synthetic data before, started each unchanged command once as a process of its own and measured it from outside. The command prints all strategies in one report; the section of UT Bot was opened only after the comparison of the other blocks had passed.
+- **Acceptance:** by the owner on 2027-01-02, within the research-only scope. The five FAIL verdicts, A7, the gaps of the tests and all limits stay as they are.
+
+UT Bot, before fees, continuous run, approximate and exploratory:
+
+| Period | Pairs | Mean | Median | Above zero |
+|---|---|---|---|---|
+| October and November | 2,449 | -0.0145% | -0.0658% | 33.85% |
+| October (from 2026-10-01 00:50) | 1,279 | -0.0099% | -0.0530% | 33.93% |
+| November | 1,170 | -0.0196% | -0.0944% | 33.76% |
+| Reproduced pairs only | 2,318 | -0.0155% | -0.0656% | 33.56% |
+
+There were 1,227 long and 1,227 short signals; one short was late and one unknown, both in November, and two longs were ignored because of them. One long pair is unfinished. Of 2,343 comparable pairs 2,318 were reproduced and 25 not; 50 were not comparable because of an affected candle and 56 because of the warm-up. No row has a break-even fee, because every mean is negative before fees; the modeled fee of 0.05 % per side would take about another 0.10 % from each pair. No independent reference exists for these figures of UT Bot. This is a screening of signals over two months, not a backtest, and no statement about profitability or about other periods.

@@ -7,8 +7,8 @@ apply to the other.
 ## Shared project constraints (all agents)
 
 - Repository: https://github.com/mirsakiyev/btc-trade-lab (branch `main`).
-- The owner supplied PRD v0.2 privately; it is not in this public repository.
-  Its design review is complete. Implement only tasks the owner has explicitly
+- The owner supplied the PRD privately; it is not in this public repository. The
+  current version is v0.3, which replaces v0.2. The design review is complete. Implement only tasks the owner has explicitly
   approved; the approved task's specification lives in `docs/` (currently
   `docs/ledger-a1.md`). Do not invent product architecture, trading
   strategies, trading logic, databases, deployment services, or placeholder

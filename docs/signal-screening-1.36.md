@@ -1,7 +1,7 @@
 # Task 1.36 — Historical signal screening
 
 Status: step 1 **accepted by the owner by exception on 2027-01-01**, with finding C1 as a documented limitation, the remaining test gaps and two corrected statements in this document. **All three independent reviews ended with FAIL; there is no independent PASS.** Code and tests are those of the third
-review. Step 2 (real data) was authorized under the conditions of the owner and stopped on 2027-01-01: the importer of Task 1.32 refuses October and November 2026, because the provider's files lack trades in 40 of 1,466 hours. There is no report for this period from this task, and its strict screening remains blocked. What is known is that trade numbers are absent between observed trades, which is no independent proof of missing trades; Task 1.36A handles this in a separate, research-only report. Committed locally together with Task 1.36A, not published. Project-authored specification; the permanent tests use synthetic values only.
+review. Step 2 (real data) was authorized under the conditions of the owner and stopped on 2027-01-01: the importer of Task 1.32 refuses October and November 2026, because the provider's files lack trades in 40 of 1,466 hours. There is no report for this period from this task, and its strict screening remains blocked. What is known is that trade numbers are absent between observed trades, which is no independent proof of missing trades; Task 1.36A handles this in a separate, research-only report. Published on `main` together with Task 1.36A as `b5d3a7d13aa20d67187b860a67c64484d078821f` on 2027-01-01 with one normal fast-forward push. Project-authored specification; the permanent tests use synthetic values only.
 
 ## Purpose
 
